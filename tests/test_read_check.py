@@ -24,6 +24,13 @@ class ReadCheck(unittest.TestCase):
     def test_wrong(self):
         self.assertEqual(run("check", self.report("deadbeef"), self.f).returncode, 1)
 
+    def test_full_shasum_output_is_accepted(self):
+        full = hashlib.sha1(self.f.read_bytes()).hexdigest()
+        self.assertEqual(run("check", self.report(full), self.f).returncode, 0)
+        self.assertEqual(run("check", self.report(full[:12]), self.f).returncode, 0)
+        wrong = full[:8] + ("0" if full[8] != "0" else "1") + full[9:]
+        self.assertEqual(run("check", self.report(wrong), self.f).returncode, 1)
+
     def test_missing_line(self):
         r = self.d / "r.md"; r.write_text("nothing here")
         self.assertEqual(run("check", r, self.f).returncode, 1)
