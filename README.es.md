@@ -8,6 +8,8 @@ Comprueba que un informe se escribió tras leer la versión *actual* de un archi
 
 El sha corto es un **marcador de vigencia, no una prueba de integridad**. Indica que quien escribió vio *esta* versión y no una anterior; 8 caracteres hexadecimales (32 bits) y SHA-1 no están pensados para resistir a quien falsifique un valor a propósito. Úsalo para detectar lecturas antiguas, no para autenticar personas.
 
+El informe también puede citar un prefijo más largo del mismo SHA-1, hasta los 40 caracteres que imprime `shasum ARCHIVO`; se compara como prefijo, así que un valor más largo se comprueba en cada carácter que da.
+
 ## Instalación
 
 ```sh
