@@ -3,6 +3,7 @@
 
 A report must contain a line like:   read 2026-01-31, sha 1a2b3c4d
 where the sha is the first 8 hex chars of the SHA-1 of the whole file (same as `shasum FILE`).
+Longer prefixes, up to the full 40 chars that `shasum FILE` prints, are accepted too.
 
   read-check sha FILE                      print the 8-char sha of FILE
   read-check check REPORT FILE [--history] exit 0 if the report cites the current sha
@@ -13,10 +14,17 @@ The content of FILE is never printed.
 import hashlib, re, subprocess, sys
 from pathlib import Path
 
-LINE = re.compile(r"read\s+(\d{4}-\d{2}-\d{2})\s*,\s*sha\s+([0-9a-f]{8})\b", re.I)
+LINE = re.compile(r"read\s+(\d{4}-\d{2}-\d{2})\s*,\s*sha\s+([0-9a-f]{8,40})\b", re.I)
+
+def sha_full(data: bytes) -> str:
+    return hashlib.sha1(data).hexdigest()
 
 def sha8(data: bytes) -> str:
-    return hashlib.sha1(data).hexdigest()[:8]
+    return sha_full(data)[:8]
+
+def cites(found, full: str) -> bool:
+    """A cited sha of 8 to 40 hex chars matches if it is a prefix of the full SHA-1 (so `shasum` output works too)."""
+    return any(full.startswith(s) for s in found)
 
 def history_shas(path: Path):
     try:
@@ -24,7 +32,7 @@ def history_shas(path: Path):
                               capture_output=True, text=True, check=True).stdout.split()
         for r in revs:
             blob = subprocess.run(["git", "-C", str(path.parent), "show", f"{r}:./{path.name}"], capture_output=True, check=True).stdout
-            yield sha8(blob)
+            yield sha_full(blob)
     except (subprocess.CalledProcessError, FileNotFoundError):
         return
 
@@ -36,10 +44,11 @@ def main(argv):
         found = [m.group(2).lower() for m in LINE.finditer(report.read_text(errors="replace"))]
         if not found:
             print("MISSING: no 'read <date>, sha <8>' line in report"); return 1
-        current = sha8(target.read_bytes())
-        if current in found:
+        data = target.read_bytes()
+        current, full = sha8(data), sha_full(data)
+        if cites(found, full):
             print(f"OK: report cites current sha {current}"); return 0
-        if "--history" in argv and set(found) & set(history_shas(target.resolve())):
+        if "--history" in argv and any(cites(found, old) for old in history_shas(target.resolve())):
             print(f"STALE: report cites an older version; current is {current}"); return 3
         print(f"WRONG: report cites {found[-1]}, current is {current}"); return 1
     print(__doc__); return 2
