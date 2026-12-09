@@ -28,6 +28,11 @@ class ReadCheck(unittest.TestCase):
         r = self.d / "r.md"; r.write_text("nothing here")
         self.assertEqual(run("check", r, self.f).returncode, 1)
 
+    def test_read_must_be_a_whole_word(self):
+        r = self.d / "r.md"
+        r.write_text(f"bread 2026-02-01, sha {self.sha}\n")
+        self.assertEqual(run("check", r, self.f).returncode, 1)
+
     def test_stale_detected_via_git_history(self):
         git = lambda *a: subprocess.run(["git", "-C", str(self.d), "-c", "user.name=t", "-c", "user.email=t@example.com", *a], check=True, capture_output=True)
         git("init", "-q"); git("add", "rules.md"); git("commit", "-q", "-m", "v1")
