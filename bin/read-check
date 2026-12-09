@@ -13,7 +13,7 @@ The content of FILE is never printed.
 import hashlib, re, subprocess, sys
 from pathlib import Path
 
-LINE = re.compile(r"read\s+(\d{4}-\d{2}-\d{2})\s*,\s*sha\s+([0-9a-f]{8})\b", re.I)
+LINE = re.compile(r"\bread\s+(\d{4}-\d{2}-\d{2})\s*,\s*sha\s+([0-9a-f]{8})\b", re.I)
 
 def sha8(data: bytes) -> str:
     return hashlib.sha1(data).hexdigest()[:8]
