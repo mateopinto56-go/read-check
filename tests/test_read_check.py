@@ -55,6 +55,15 @@ class ReadCheck(unittest.TestCase):
         self.assertEqual(run("check", self.report(self.sha), self.f, "--history").returncode, 3)
         self.assertEqual(run("check", self.report(self.sha), self.f).returncode, 1)
 
+    def test_unreadable_path_is_usage_error(self):
+        nope = self.d / "nope.md"
+        for args in (("sha", nope), ("sha", self.d), ("check", nope, self.f), ("check", self.report(self.sha), nope), ("check", self.f, nope)):
+            with self.subTest(args=args):
+                r = run(*args)
+                self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+                self.assertIn("read-check: cannot read", r.stderr)
+                self.assertNotIn("Traceback", r.stderr)
+
     def test_content_not_printed(self):
         self.assertNotIn("rule one", run("check", self.report(self.sha), self.f).stdout)
 
