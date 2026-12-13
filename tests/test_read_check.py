@@ -15,6 +15,19 @@ class ReadCheck(unittest.TestCase):
     def report(self, sha):
         r = self.d / "report.md"; r.write_text(f"Done.\nread 2026-02-01, sha {sha}\n"); return r
 
+    def test_help_flags_exit_successfully(self):
+        for flag in ("-h", "--help"):
+            with self.subTest(flag=flag):
+                result = run(flag)
+                self.assertEqual(result.returncode, 0)
+                self.assertIn("read-check", result.stdout)
+                self.assertEqual(result.stderr, "")
+
+    def test_missing_or_invalid_command_still_exits_with_usage_error(self):
+        for args in ((), ("unknown",), ("--help", "extra")):
+            with self.subTest(args=args):
+                self.assertEqual(run(*args).returncode, 2)
+
     def test_sha_matches_shasum(self):
         self.assertEqual(run("sha", self.f).stdout.strip(), self.sha)
 
