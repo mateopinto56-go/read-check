@@ -44,6 +44,13 @@ class ReadCheck(unittest.TestCase):
         wrong = full[:8] + ("0" if full[8] != "0" else "1") + full[9:]
         self.assertEqual(run("check", self.report(wrong), self.f).returncode, 1)
 
+    def test_impossible_date_is_not_a_citation(self):
+        r = self.d / "baddate.md"; r.write_text(f"read 2026-99-99, sha {self.sha}\n")
+        out = run("check", r, self.f)
+        self.assertEqual(out.returncode, 1, out.stdout + out.stderr)
+        self.assertIn("MISSING", out.stdout)
+        self.assertIn("2026-99-99", out.stdout)
+
     def test_missing_line(self):
         r = self.d / "r.md"; r.write_text("nothing here")
         self.assertEqual(run("check", r, self.f).returncode, 1)

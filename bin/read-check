@@ -11,7 +11,7 @@ Longer prefixes, up to the full 40 chars that `shasum FILE` prints, are accepted
 Exit codes: 0 current, 3 stale (found in history only), 1 missing or wrong, 2 usage error.
 The content of FILE is never printed.
 """
-import hashlib, re, subprocess, sys
+import datetime, hashlib, re, subprocess, sys
 from pathlib import Path
 
 LINE = re.compile(r"read\s+(\d{4}-\d{2}-\d{2})\s*,\s*sha\s+([0-9a-f]{8,40})\b", re.I)
@@ -25,6 +25,12 @@ def sha8(data: bytes) -> str:
 def cites(found, full: str) -> bool:
     """A cited sha of 8 to 40 hex chars matches if it is a prefix of the full SHA-1 (so `shasum` output works too)."""
     return any(full.startswith(s) for s in found)
+
+def valid_date(text: str) -> bool:
+    try:
+        datetime.date.fromisoformat(text); return True
+    except ValueError:
+        return False
 
 def read(path: Path) -> bytes:
     """Read a file or exit 2 (usage error) with one line on stderr, so a bad path is not mistaken for a wrong sha."""
@@ -53,9 +59,13 @@ def main(argv):
         if unknown or len(paths) != 2:
             print(f"read-check: unknown option {unknown[0]}" if unknown else "read-check: check needs exactly REPORT and FILE", file=sys.stderr); return 2
         report, target = Path(paths[0]), Path(paths[1])
-        found = [m.group(2).lower() for m in LINE.finditer(read(report).decode(errors="replace"))]
+        lines = LINE.findall(read(report).decode(errors="replace"))
+        found = [sha.lower() for date, sha in lines if valid_date(date)]
+        bad_dates = [date for date, _ in lines if not valid_date(date)]
         data = read(target)
         if not found:
+            if bad_dates:
+                print(f"MISSING: 'read' line has an impossible date {bad_dates[0]}"); return 1
             print("MISSING: no 'read <date>, sha <8>' line in report"); return 1
         current, full = sha8(data), sha_full(data)
         if cites(found, full):
