@@ -54,6 +54,15 @@ class ReadCheck(unittest.TestCase):
         self.f.write_text("rule two\n"); git("commit", "-qam", "v2")
         self.assertEqual(run("check", self.report(self.sha), self.f, "--history").returncode, 3)
         self.assertEqual(run("check", self.report(self.sha), self.f).returncode, 1)
+        self.assertEqual(run("check", "--history", self.report(self.sha), self.f).returncode, 3)
+
+    def test_unknown_option_or_extra_argument_is_usage_error(self):
+        for args in (("check", self.report(self.sha), self.f, "--histroy"), ("check", self.report(self.sha), self.f, self.f), ("check", self.report(self.sha))):
+            with self.subTest(args=args):
+                r = run(*args)
+                self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+                self.assertEqual(r.stdout, "")
+                self.assertEqual(len(r.stderr.splitlines()), 1, r.stderr)
 
     def test_unreadable_path_is_usage_error(self):
         nope = self.d / "nope.md"
