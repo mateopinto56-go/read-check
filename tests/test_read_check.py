@@ -37,6 +37,13 @@ class ReadCheck(unittest.TestCase):
     def test_wrong(self):
         self.assertEqual(run("check", self.report("deadbeef"), self.f).returncode, 1)
 
+    def test_wrong_names_every_cited_sha(self):
+        r = self.d / "two.md"; r.write_text("read 2026-01-01, sha aaaaaaaa\nread 2026-02-01, sha bbbbbbbb\nread 2026-02-02, sha aaaaaaaa\n")
+        out = run("check", r, self.f)
+        self.assertEqual(out.returncode, 1)
+        self.assertIn(f"WRONG: report cites aaaaaaaa, bbbbbbbb; current is {self.sha}", out.stdout)
+        self.assertIn(f"WRONG: report cites deadbeef, current is {self.sha}", run("check", self.report("deadbeef"), self.f).stdout)
+
     def test_full_shasum_output_is_accepted(self):
         full = hashlib.sha1(self.f.read_bytes()).hexdigest()
         self.assertEqual(run("check", self.report(full), self.f).returncode, 0)

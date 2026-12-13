@@ -72,7 +72,9 @@ def main(argv):
             print(f"OK: report cites current sha {current}"); return 0
         if "--history" in opts and any(cites(found, old) for old in history_shas(target.resolve())):
             print(f"STALE: report cites an older version; current is {current}"); return 3
-        print(f"WRONG: report cites {found[-1]}, current is {current}"); return 1
+        shas = list(dict.fromkeys(found))  # distinct, in order
+        sep = "; " if len(shas) > 1 else ", "
+        print(f"WRONG: report cites {', '.join(shas)}{sep}current is {current}"); return 1
     print(__doc__)
     return 0 if len(argv) == 1 and argv[0] in ("-h", "--help") else 2
 
