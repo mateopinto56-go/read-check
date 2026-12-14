@@ -8,6 +8,7 @@ Longer prefixes, up to the full 40 chars that `shasum FILE` prints, are accepted
   read-check sha FILE                      print the 8-char sha of FILE
   read-check check REPORT FILE [--history] exit 0 if the report cites the current sha
                                            (--history also accepts any earlier git version of FILE, reported as STALE)
+                                           (after -- every argument is a path: check -- -report.md FILE)
 Exit codes: 0 current, 3 stale (found in history only), 1 missing or wrong, 2 usage error.
 The content of FILE is never printed.
 """
@@ -37,7 +38,7 @@ def read(path: Path) -> bytes:
     try:
         return path.read_bytes()
     except OSError as e:
-        print(f"read-check: cannot read {path}: {e.strerror or e}", file=sys.stderr); sys.exit(2)
+        print(f"read-check: cannot read {str(path)!r}: {e.strerror or repr(e)}", file=sys.stderr); sys.exit(2)
 
 def history_shas(path: Path):
     try:
@@ -50,14 +51,16 @@ def history_shas(path: Path):
         return
 
 def main(argv):
-    if len(argv) == 2 and argv[0] == "sha":
-        print(sha8(read(Path(argv[1])))); return 0
+    if argv[:1] == ["sha"] and ((len(argv) == 2 and not argv[1].startswith("-")) or (len(argv) == 3 and argv[1] == "--")):
+        print(sha8(read(Path(argv[-1])))); return 0
     if argv and argv[0] == "check":
-        opts = [a for a in argv[1:] if a.startswith("-")]
-        paths = [a for a in argv[1:] if not a.startswith("-")]
+        args = argv[1:]
+        end = args.index("--") if "--" in args else len(args)   # after -- every argument is a path
+        opts = [a for a in args[:end] if a.startswith("-")]
+        paths = [a for a in args[:end] if not a.startswith("-")] + args[end + 1:]
         unknown = [o for o in opts if o != "--history"]
         if unknown or len(paths) != 2:
-            print(f"read-check: unknown option {unknown[0]}" if unknown else "read-check: check needs exactly REPORT and FILE", file=sys.stderr); return 2
+            print(f"read-check: unknown option {unknown[0]!r}" if unknown else "read-check: check needs exactly REPORT and FILE", file=sys.stderr); return 2
         report, target = Path(paths[0]), Path(paths[1])
         lines = LINE.findall(read(report).decode(errors="replace"))
         found = [sha.lower() for date, sha in lines if valid_date(date)]
@@ -75,8 +78,10 @@ def main(argv):
         shas = list(dict.fromkeys(found))  # distinct, in order
         sep = "; " if len(shas) > 1 else ", "
         print(f"WRONG: report cites {', '.join(shas)}{sep}current is {current}"); return 1
-    print(__doc__)
-    return 0 if len(argv) == 1 and argv[0] in ("-h", "--help") else 2
+    if argv in (["-h"], ["--help"]):
+        print(__doc__); return 0
+    print("read-check: usage: read-check sha FILE | read-check check REPORT FILE [--history] (see --help)", file=sys.stderr)
+    return 2
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))
