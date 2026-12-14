@@ -3,8 +3,8 @@ from pathlib import Path
 
 BIN = Path(__file__).resolve().parent.parent / "bin" / "read-check"
 
-def run(*a):
-    return subprocess.run(["python3", str(BIN), *map(str, a)], capture_output=True, text=True)
+def run(*a, cwd=None):
+    return subprocess.run(["python3", str(BIN), *map(str, a)], capture_output=True, text=True, cwd=cwd)
 
 class ReadCheck(unittest.TestCase):
     def setUp(self):
@@ -15,6 +15,19 @@ class ReadCheck(unittest.TestCase):
     def report(self, sha):
         r = self.d / "report.md"; r.write_text(f"Done.\nread 2026-02-01, sha {sha}\n"); return r
 
+    def test_help_flags_exit_successfully(self):
+        for flag in ("-h", "--help"):
+            with self.subTest(flag=flag):
+                result = run(flag)
+                self.assertEqual(result.returncode, 0)
+                self.assertIn("read-check", result.stdout)
+                self.assertEqual(result.stderr, "")
+
+    def test_missing_or_invalid_command_still_exits_with_usage_error(self):
+        for args in ((), ("unknown",), ("--help", "extra")):
+            with self.subTest(args=args):
+                self.assertEqual(run(*args).returncode, 2)
+
     def test_sha_matches_shasum(self):
         self.assertEqual(run("sha", self.f).stdout.strip(), self.sha)
 
@@ -23,6 +36,27 @@ class ReadCheck(unittest.TestCase):
 
     def test_wrong(self):
         self.assertEqual(run("check", self.report("deadbeef"), self.f).returncode, 1)
+
+    def test_wrong_names_every_cited_sha(self):
+        r = self.d / "two.md"; r.write_text("read 2026-01-01, sha aaaaaaaa\nread 2026-02-01, sha bbbbbbbb\nread 2026-02-02, sha aaaaaaaa\n")
+        out = run("check", r, self.f)
+        self.assertEqual(out.returncode, 1)
+        self.assertIn(f"WRONG: report cites aaaaaaaa, bbbbbbbb; current is {self.sha}", out.stdout)
+        self.assertIn(f"WRONG: report cites deadbeef, current is {self.sha}", run("check", self.report("deadbeef"), self.f).stdout)
+
+    def test_full_shasum_output_is_accepted(self):
+        full = hashlib.sha1(self.f.read_bytes()).hexdigest()
+        self.assertEqual(run("check", self.report(full), self.f).returncode, 0)
+        self.assertEqual(run("check", self.report(full[:12]), self.f).returncode, 0)
+        wrong = full[:8] + ("0" if full[8] != "0" else "1") + full[9:]
+        self.assertEqual(run("check", self.report(wrong), self.f).returncode, 1)
+
+    def test_impossible_date_is_not_a_citation(self):
+        r = self.d / "baddate.md"; r.write_text(f"read 2026-99-99, sha {self.sha}\n")
+        out = run("check", r, self.f)
+        self.assertEqual(out.returncode, 1, out.stdout + out.stderr)
+        self.assertIn("MISSING", out.stdout)
+        self.assertIn("2026-99-99", out.stdout)
 
     def test_missing_line(self):
         r = self.d / "r.md"; r.write_text("nothing here")
@@ -39,6 +73,49 @@ class ReadCheck(unittest.TestCase):
         self.f.write_text("rule two\n"); git("commit", "-qam", "v2")
         self.assertEqual(run("check", self.report(self.sha), self.f, "--history").returncode, 3)
         self.assertEqual(run("check", self.report(self.sha), self.f).returncode, 1)
+        self.assertEqual(run("check", "--history", self.report(self.sha), self.f).returncode, 3)
+
+    def test_unknown_option_or_extra_argument_is_usage_error(self):
+        for args in (("check", self.report(self.sha), self.f, "--histroy"), ("check", self.report(self.sha), self.f, self.f), ("check", self.report(self.sha))):
+            with self.subTest(args=args):
+                r = run(*args)
+                self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+                self.assertEqual(r.stdout, "")
+                self.assertEqual(len(r.stderr.splitlines()), 1, r.stderr)
+
+    def test_unreadable_path_is_usage_error(self):
+        nope = self.d / "nope.md"
+        for args in (("sha", nope), ("sha", self.d), ("check", nope, self.f), ("check", self.report(self.sha), nope), ("check", self.f, nope)):
+            with self.subTest(args=args):
+                r = run(*args)
+                self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+                self.assertIn("read-check: cannot read", r.stderr)
+                self.assertNotIn("Traceback", r.stderr)
+
+    def test_double_dash_ends_options(self):
+        (self.d / "-report.md").write_text(self.report(self.sha).read_text())
+        r = run("check", "--history", "--", "-report.md", self.f, cwd=self.d)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        r = run("check", "--", "--history", self.f, cwd=self.d)   # after -- it is a path, and it does not exist
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertEqual(len(r.stderr.splitlines()), 1, r.stderr)
+        self.assertTrue(r.stderr.startswith("read-check: cannot read '--history': "), r.stderr)
+        (self.d / "-rules.md").write_text("rule one\n")
+        r = run("sha", "--", "-rules.md", cwd=self.d)
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, self.sha), r.stderr)
+        for name in ("--", "--unknown"):
+            (self.d / name).write_text("rule one\n")
+            r = run("sha", name, cwd=self.d)   # without -- it is a usage error, not a path
+            self.assertEqual((r.returncode, r.stdout, len(r.stderr.splitlines())), (2, "", 1), r.stderr)
+            r = run("sha", "--", name, cwd=self.d)
+            self.assertEqual((r.returncode, r.stdout.strip()), (0, self.sha), r.stderr)
+
+    def test_diagnostics_stay_on_one_line(self):
+        for args in (("sha", self.d / "a\nb"), ("check", self.report(self.sha), self.f, "--x\ny"), ("sha", self.f, "x\ny"), ()):
+            with self.subTest(args=args):
+                r = run(*args)
+                self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+                self.assertEqual(len(r.stderr.splitlines()), 1, r.stderr)
 
     def test_content_not_printed(self):
         self.assertNotIn("rule one", run("check", self.report(self.sha), self.f).stdout)
