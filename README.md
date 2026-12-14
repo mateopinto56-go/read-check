@@ -8,6 +8,8 @@ Prove that a report was written after reading the *current* version of a file (r
 
 The short sha is a **freshness marker, not an integrity proof**. It tells you the author saw *this* version rather than an earlier one; 8 hex characters (32 bits) and SHA-1 are not meant to resist someone who deliberately forges a matching value. Use it to catch stale reads, not to authenticate people.
 
+A report may also cite a longer prefix of the same SHA-1, up to the full 40 characters that `shasum FILE` prints; it is matched as a prefix, so a longer value is checked on every character it gives.
+
 ## Install
 
 ```sh
@@ -32,3 +34,7 @@ bash tests/run.sh
 ## License
 
 MIT, see [LICENSE](LICENSE).
+
+---
+
+Want it set up for you? → [We install it for you](https://github.com/mateopinto56-go/agent-ops-toolkit/blob/main/docs/lo-instalamos.md?utm_source=github&utm_medium=readme&utm_campaign=read-check)
