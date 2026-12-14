@@ -3,8 +3,8 @@ from pathlib import Path
 
 BIN = Path(__file__).resolve().parent.parent / "bin" / "read-check"
 
-def run(*a):
-    return subprocess.run(["python3", str(BIN), *map(str, a)], capture_output=True, text=True)
+def run(*a, cwd=None):
+    return subprocess.run(["python3", str(BIN), *map(str, a)], capture_output=True, text=True, cwd=cwd)
 
 class ReadCheck(unittest.TestCase):
     def setUp(self):
@@ -86,6 +86,31 @@ class ReadCheck(unittest.TestCase):
                 self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
                 self.assertIn("read-check: cannot read", r.stderr)
                 self.assertNotIn("Traceback", r.stderr)
+
+    def test_double_dash_ends_options(self):
+        (self.d / "-report.md").write_text(self.report(self.sha).read_text())
+        r = run("check", "--history", "--", "-report.md", self.f, cwd=self.d)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        r = run("check", "--", "--history", self.f, cwd=self.d)   # after -- it is a path, and it does not exist
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertEqual(len(r.stderr.splitlines()), 1, r.stderr)
+        self.assertTrue(r.stderr.startswith("read-check: cannot read '--history': "), r.stderr)
+        (self.d / "-rules.md").write_text("rule one\n")
+        r = run("sha", "--", "-rules.md", cwd=self.d)
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, self.sha), r.stderr)
+        for name in ("--", "--unknown"):
+            (self.d / name).write_text("rule one\n")
+            r = run("sha", name, cwd=self.d)   # without -- it is a usage error, not a path
+            self.assertEqual((r.returncode, r.stdout, len(r.stderr.splitlines())), (2, "", 1), r.stderr)
+            r = run("sha", "--", name, cwd=self.d)
+            self.assertEqual((r.returncode, r.stdout.strip()), (0, self.sha), r.stderr)
+
+    def test_diagnostics_stay_on_one_line(self):
+        for args in (("sha", self.d / "a\nb"), ("check", self.report(self.sha), self.f, "--x\ny"), ("sha", self.f, "x\ny"), ()):
+            with self.subTest(args=args):
+                r = run(*args)
+                self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+                self.assertEqual(len(r.stderr.splitlines()), 1, r.stderr)
 
     def test_content_not_printed(self):
         self.assertNotIn("rule one", run("check", self.report(self.sha), self.f).stdout)
