@@ -117,6 +117,16 @@ class ReadCheck(unittest.TestCase):
                 self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
                 self.assertEqual(len(r.stderr.splitlines()), 1, r.stderr)
 
+    def test_stale_detected_across_file_deletion(self):
+        git = lambda *a: subprocess.run(["git", "-C", str(self.d), "-c", "user.name=t", "-c", "user.email=t@example.com", *a], check=True, capture_output=True)
+        git("init", "-q"); git("add", "rules.md"); git("commit", "-q", "-m", "v1")
+        first_sha = self.sha
+        git("rm", "-q", "rules.md"); git("commit", "-q", "-m", "delete")
+        self.f.write_text("rule three\n"); git("add", "rules.md"); git("commit", "-q", "-m", "readd")
+        # first_sha lives in history, but the file was deleted in between;
+        # history_shas must skip the deletion revision and still find it.
+        self.assertEqual(run("check", self.report(first_sha), self.f, "--history").returncode, 3)
+
     def test_content_not_printed(self):
         self.assertNotIn("rule one", run("check", self.report(self.sha), self.f).stdout)
 
