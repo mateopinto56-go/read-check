@@ -127,6 +127,18 @@ class ReadCheck(unittest.TestCase):
         # history_shas must skip the deletion revision and still find it.
         self.assertEqual(run("check", self.report(first_sha), self.f, "--history").returncode, 3)
 
+    def test_history_stops_on_unreadable_revision(self):
+        git = lambda *a: subprocess.run(["git", "-C", str(self.d), "-c", "user.name=t", "-c", "user.email=t@example.com", *a], check=True, capture_output=True)
+        git("init", "-q"); git("add", "rules.md"); git("commit", "-q", "-m", "v1")
+        first_sha = self.sha
+        self.f.write_text("rule two\n"); git("add", "rules.md"); git("commit", "-q", "-m", "v2")
+        blob = git("rev-parse", "HEAD:rules.md").stdout.decode().strip()
+        self.f.write_text("rule three\n"); git("add", "rules.md"); git("commit", "-q", "-m", "v3")
+        (self.d / ".git" / "objects" / blob[:2] / blob[2:]).unlink()
+        # v2 still exists in its tree but cannot be read: that is not a deletion,
+        # so the scan must stop instead of matching the older v1.
+        self.assertEqual(run("check", self.report(first_sha), self.f, "--history").returncode, 1)
+
     def test_content_not_printed(self):
         self.assertNotIn("rule one", run("check", self.report(self.sha), self.f).stdout)
 
