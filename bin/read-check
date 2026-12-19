@@ -42,13 +42,13 @@ def read(path: Path) -> bytes:
 
 def history_shas(path: Path):
     try:
-        revs = subprocess.run(["git", "-C", str(path.parent), "log", "--format=%H", "--", path.name],
+        revs = subprocess.run(["git", "-C", str(path.parent), "--literal-pathspecs", "log", "--format=%H", "--", path.name],
                               capture_output=True, text=True, check=True).stdout.split()
         for r in revs:
             try:
                 blob = subprocess.run(["git", "-C", str(path.parent), "show", f"{r}:./{path.name}"], capture_output=True, check=True).stdout
             except subprocess.CalledProcessError:
-                listed = subprocess.run(["git", "-C", str(path.parent), "ls-tree", r, "--", path.name], capture_output=True, text=True, check=True).stdout
+                listed = subprocess.run(["git", "-C", str(path.parent), "--literal-pathspecs", "ls-tree", r, "--", path.name], capture_output=True, text=True, check=True).stdout
                 if listed:  # the file is in this revision but unreadable: stop, as before
                     raise
                 continue    # the revision deleted the file: keep looking further back

@@ -137,7 +137,10 @@ class ReadCheck(unittest.TestCase):
         (self.d / ".git" / "objects" / blob[:2] / blob[2:]).unlink()
         # v2 still exists in its tree but cannot be read: that is not a deletion,
         # so the scan must stop instead of matching the older v1.
-        self.assertEqual(run("check", self.report(first_sha), self.f, "--history").returncode, 1)
+        r = run("check", self.report(first_sha), self.f, "--history")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertTrue(r.stdout.startswith("WRONG:"), r.stdout)
+        self.assertEqual(r.stderr, "")
 
     def test_content_not_printed(self):
         self.assertNotIn("rule one", run("check", self.report(self.sha), self.f).stdout)
