@@ -42,10 +42,15 @@ def read(path: Path) -> bytes:
 
 def history_shas(path: Path):
     try:
-        revs = subprocess.run(["git", "-C", str(path.parent), "log", "--format=%H", "--", path.name],
+        revs = subprocess.run(["git", "-C", str(path.parent), "--literal-pathspecs", "log", "--format=%H", "--", path.name],
                               capture_output=True, text=True, check=True).stdout.split()
         for r in revs:
-            blob = subprocess.run(["git", "-C", str(path.parent), "show", f"{r}:./{path.name}"], capture_output=True, check=True).stdout
+            entry = subprocess.run(["git", "-C", str(path.parent), "--literal-pathspecs", "ls-tree", r, "--", path.name],
+                                   capture_output=True, check=True).stdout.split()   # mode type object name
+            if len(entry) < 3 or entry[1] != b"blob":
+                continue   # deleted in this revision, or not a file here: keep looking further back
+            # an unreadable blob raises and stops the scan, as before
+            blob = subprocess.run(["git", "-C", str(path.parent), "cat-file", "blob", entry[2].decode()], capture_output=True, check=True).stdout
             yield sha_full(blob)
     except (subprocess.CalledProcessError, FileNotFoundError):
         return

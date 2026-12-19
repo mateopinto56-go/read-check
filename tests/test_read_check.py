@@ -117,6 +117,42 @@ class ReadCheck(unittest.TestCase):
                 self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
                 self.assertEqual(len(r.stderr.splitlines()), 1, r.stderr)
 
+    def test_stale_detected_across_file_deletion(self):
+        git = lambda *a: subprocess.run(["git", "-C", str(self.d), "-c", "user.name=t", "-c", "user.email=t@example.com", *a], check=True, capture_output=True)
+        git("init", "-q"); git("add", "rules.md"); git("commit", "-q", "-m", "v1")
+        first_sha = self.sha
+        git("rm", "-q", "rules.md"); git("commit", "-q", "-m", "delete")
+        self.f.write_text("rule three\n"); git("add", "rules.md"); git("commit", "-q", "-m", "readd")
+        # first_sha lives in history, but the file was deleted in between;
+        # history_shas must skip the deletion revision and still find it.
+        self.assertEqual(run("check", self.report(first_sha), self.f, "--history").returncode, 3)
+
+    def test_history_stops_on_unreadable_revision(self):
+        git = lambda *a: subprocess.run(["git", "-C", str(self.d), "-c", "user.name=t", "-c", "user.email=t@example.com", *a], check=True, capture_output=True)
+        git("init", "-q"); git("add", "rules.md"); git("commit", "-q", "-m", "v1")
+        first_sha = self.sha
+        self.f.write_text("rule two\n"); git("add", "rules.md"); git("commit", "-q", "-m", "v2")
+        blob = git("rev-parse", "HEAD:rules.md").stdout.decode().strip()
+        self.f.write_text("rule three\n"); git("add", "rules.md"); git("commit", "-q", "-m", "v3")
+        (self.d / ".git" / "objects" / blob[:2] / blob[2:]).unlink()
+        # v2 still exists in its tree but cannot be read: that is not a deletion,
+        # so the scan must stop instead of matching the older v1.
+        r = run("check", self.report(first_sha), self.f, "--history")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertTrue(r.stdout.startswith("WRONG:"), r.stdout)
+        self.assertEqual(r.stderr, "")
+
+    def test_history_ignores_revisions_where_path_was_a_directory(self):
+        git = lambda *a: subprocess.run(["git", "-C", str(self.d), "-c", "user.name=t", "-c", "user.email=t@example.com", *a], check=True, capture_output=True)
+        git("init", "-q"); self.f.unlink(); self.f.mkdir(); (self.f / "x").write_text("x\n")
+        git("add", "rules.md"); git("commit", "-q", "-m", "dir")
+        rev = git("rev-parse", "HEAD").stdout.decode().strip()
+        listing = git("show", f"{rev}:./rules.md").stdout   # what `git show` prints for a tree
+        git("rm", "-rq", "rules.md"); self.f.write_text("rule three\n"); git("add", "rules.md"); git("commit", "-q", "-m", "file")
+        # a directory listing is not a version of the file, so citing its sha is WRONG, not STALE
+        r = run("check", self.report(hashlib.sha1(listing).hexdigest()[:8]), self.f, "--history")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
     def test_content_not_printed(self):
         self.assertNotIn("rule one", run("check", self.report(self.sha), self.f).stdout)
 
