@@ -142,6 +142,17 @@ class ReadCheck(unittest.TestCase):
         self.assertTrue(r.stdout.startswith("WRONG:"), r.stdout)
         self.assertEqual(r.stderr, "")
 
+    def test_history_ignores_revisions_where_path_was_a_directory(self):
+        git = lambda *a: subprocess.run(["git", "-C", str(self.d), "-c", "user.name=t", "-c", "user.email=t@example.com", *a], check=True, capture_output=True)
+        git("init", "-q"); self.f.unlink(); self.f.mkdir(); (self.f / "x").write_text("x\n")
+        git("add", "rules.md"); git("commit", "-q", "-m", "dir")
+        rev = git("rev-parse", "HEAD").stdout.decode().strip()
+        listing = git("show", f"{rev}:./rules.md").stdout   # what `git show` prints for a tree
+        git("rm", "-rq", "rules.md"); self.f.write_text("rule three\n"); git("add", "rules.md"); git("commit", "-q", "-m", "file")
+        # a directory listing is not a version of the file, so citing its sha is WRONG, not STALE
+        r = run("check", self.report(hashlib.sha1(listing).hexdigest()[:8]), self.f, "--history")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
     def test_content_not_printed(self):
         self.assertNotIn("rule one", run("check", self.report(self.sha), self.f).stdout)
 
