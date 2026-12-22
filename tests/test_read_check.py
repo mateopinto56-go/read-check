@@ -165,6 +165,18 @@ class ReadCheck(unittest.TestCase):
             r = run("check", self.report(sha), f, "--history")
             self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
 
+    def test_stale_detected_for_version_dropped_by_a_merge(self):
+        git = lambda *a: subprocess.run(["git", "-C", str(self.d), "-c", "user.name=t", "-c", "user.email=t@example.com", *a], check=True, capture_output=True)
+        git("init", "-q"); git("add", "rules.md"); git("commit", "-q", "-m", "v1")
+        git("checkout", "-q", "-b", "side")
+        self.f.write_text("rule from side\n"); git("commit", "-qam", "side")
+        side = hashlib.sha1(self.f.read_bytes()).hexdigest()[:8]
+        git("checkout", "-q", "-")
+        self.f.write_text("rule two\n"); git("commit", "-qam", "v2")
+        git("merge", "-q", "-s", "ours", "-m", "merge", "side")   # conflict settled in favour of this branch
+        r = run("check", self.report(side), self.f, "--history")
+        self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
+
     def test_content_not_printed(self):
         self.assertNotIn("rule one", run("check", self.report(self.sha), self.f).stdout)
 
