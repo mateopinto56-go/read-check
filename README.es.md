@@ -29,7 +29,7 @@ bin/read-check sha RULES.md
 bin/read-check check report.md RULES.md --history
 ```
 
-`RULES.md` y `report.md` son archivos tuyos (no están en este repositorio): cámbialos por el archivo que había que leer y el informe que quieres comprobar. El informe debe contener una línea como `read 2026-02-01, sha 1a2b3c4d`, con la fecha en que leíste el archivo y el valor que imprime `sha` (por ejemplo `1a2b3c4d`). `check` sale con `0` si la lectura está vigente, con `3` si es antigua y con `1` si está mal o falta.
+`RULES.md` y `report.md` son archivos tuyos (no están en este repositorio): cámbialos por el archivo que había que leer y el informe que quieres comprobar. El informe debe contener una línea como `read 2026-02-01, sha 1a2b3c4d`, con la fecha en que leíste el archivo y el valor que imprime `sha` (por ejemplo `1a2b3c4d`). `check` sale con `0` si la lectura está vigente, con `3` si es antigua, con `1` si está mal o falta y con `2` si no se puede leer un archivo o la orden está mal escrita.
 
 ## Pruebas
 

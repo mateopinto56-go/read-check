@@ -9,7 +9,7 @@ Longer prefixes, up to the full 40 chars that `shasum FILE` prints, are accepted
   read-check check REPORT FILE [--history] exit 0 if the report cites the current sha
                                            (--history also looks for older committed versions of FILE at the same path; a match is reported as STALE, exit 3)
                                            (after -- every argument is a path: check -- -report.md FILE)
-Exit codes: 0 current, 3 stale (found in history only), 1 missing or wrong, 2 usage error.
+Exit codes: 0 current, 3 stale (found in history only), 1 missing or wrong, 2 usage error or a file that cannot be read.
 The content of FILE is never printed.
 """
 import datetime, hashlib, re, subprocess, sys
