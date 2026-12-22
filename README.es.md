@@ -2,7 +2,11 @@
 
 # read-check
 
-Comprueba que un informe cita la versión *actual* de un archivo (reglas, una especificación, una lista de control). El informe cita una línea como `read 2026-02-01, sha 1a2b3c4d`; `read-check` compara ese sha con el archivo real. Con `--history` también reconoce una versión anterior guardada en git con la misma ruta. No sigue cambios de nombre ni mira ramas sin fusionar, y necesita el historial completo: en un clon superficial (lo normal en GitHub Actions; usa `fetch-depth: 0`) una versión antigua puede salir como equivocada. Nunca imprime el contenido del archivo.
+Comprueba que un informe cita la versión *actual* de un archivo, como unas reglas, una especificación o una lista de control. El informe debe contener una línea como `read 2026-02-01, sha 1a2b3c4d`. `read-check` compara ese sha con el SHA-1 del archivo: el valor que imprime `shasum ARCHIVO`, no un commit de Git.
+
+No demuestra que alguien leyera el archivo ni compara la fecha con nada. Nunca imprime el contenido del archivo.
+
+Con `--history` también reconoce una versión anterior guardada en git con la misma ruta. No sigue cambios de nombre ni mira ramas sin fusionar, y necesita el historial completo: en un clon superficial (lo normal en GitHub Actions; usa `fetch-depth: 0`) una versión antigua puede salir como equivocada.
 
 ## Sobre el sha de 8 caracteres
 

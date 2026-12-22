@@ -2,7 +2,11 @@ English | [Español](README.es.md)
 
 # read-check
 
-Check that a report cites the *current* version of a file (rules, a spec, a checklist). The report cites a line such as `read 2026-02-01, sha 1a2b3c4d`; `read-check` compares that sha with the real file. With `--history`, it can also recognise an older committed version of the same path. It does not follow renames or look at unmerged branches, and it needs the full git history: in a shallow clone (the default in GitHub Actions; use `fetch-depth: 0`) an older version may be reported as wrong. File contents are never printed.
+Check that a report cites the *current* version of a file, such as rules, a spec or a checklist. The report must contain a line like `read 2026-02-01, sha 1a2b3c4d`. `read-check` compares that sha with the SHA-1 of the file: the value that `shasum FILE` prints, not a Git commit.
+
+It does not prove that anyone read the file, and it does not compare the date with anything. File contents are never printed.
+
+With `--history`, it can also recognise an older committed version of the same path. It does not follow renames or look at unmerged branches, and it needs the full git history: in a shallow clone (the default in GitHub Actions; use `fetch-depth: 0`) an older version may be reported as wrong.
 
 ## About the 8-character sha
 
