@@ -177,6 +177,23 @@ class ReadCheck(unittest.TestCase):
         r = run("check", self.report(side), self.f, "--history")
         self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
 
+    def test_a_match_only_shows_what_the_report_cites(self):
+        r = self.d / "both.md"; r.write_text(f"read 1999-01-01, sha {self.sha}\nread 2026-02-01, sha deadbeef\n")
+        self.assertEqual(run("check", r, self.f).returncode, 0)   # any date, and one current sha among others is enough
+
+    def test_history_limits_stated_in_the_readme(self):
+        git = lambda *a: subprocess.run(["git", "-C", str(self.d), "-c", "user.name=t", "-c", "user.email=t@example.com", *a], check=True, capture_output=True)
+        git("init", "-q"); git("add", "rules.md"); git("commit", "-q", "-m", "v1")
+        git("checkout", "-q", "-b", "side"); self.f.write_text("side rule\n"); git("commit", "-qam", "side")
+        side = run("sha", self.f).stdout.strip()
+        git("checkout", "-q", "-"); self.f.write_text("rule two\n"); git("commit", "-qam", "v2")
+        self.assertEqual(run("check", self.report(self.sha), self.f, "--history").returncode, 3)
+        self.assertEqual(run("check", self.report(side), self.f, "--history").returncode, 1)   # unmerged branch
+        git("clone", "-q", "--depth", "1", self.d.as_uri(), str(self.d / "shallow"))
+        self.assertEqual(run("check", self.report(self.sha), self.d / "shallow" / "rules.md", "--history").returncode, 1)
+        git("mv", "rules.md", "renamed.md"); git("commit", "-q", "-m", "rename")
+        self.assertEqual(run("check", self.report(self.sha), self.d / "renamed.md", "--history").returncode, 1)
+
     def test_content_not_printed(self):
         self.assertNotIn("rule one", run("check", self.report(self.sha), self.f).stdout)
 

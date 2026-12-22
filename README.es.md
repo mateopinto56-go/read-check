@@ -2,11 +2,11 @@
 
 # read-check
 
-Comprueba que un informe se escribió tras leer la versión *actual* de un archivo (reglas, una especificación, una lista de control). El informe cita una línea como `read 2026-02-01, sha 1a2b3c4d`; `read-check` compara ese sha con el archivo real y, con el historial de git, distingue una versión antigua de una equivocada. Nunca imprime el contenido del archivo.
+Comprueba que un informe cita la versión *actual* de un archivo (reglas, una especificación, una lista de control). El informe cita una línea como `read 2026-02-01, sha 1a2b3c4d`; `read-check` compara ese sha con el archivo real. Con `--history` también reconoce una versión anterior guardada en git con la misma ruta. No sigue cambios de nombre ni mira ramas sin fusionar, y necesita el historial completo: en un clon superficial (lo normal en GitHub Actions; usa `fetch-depth: 0`) una versión antigua puede salir como equivocada. Nunca imprime el contenido del archivo.
 
 ## Sobre el sha de 8 caracteres
 
-El sha corto es un **marcador de vigencia, no una prueba de integridad**. Indica que quien escribió vio *esta* versión y no una anterior; 8 caracteres hexadecimales (32 bits) y SHA-1 no están pensados para resistir a quien falsifique un valor a propósito. Úsalo para detectar lecturas antiguas, no para autenticar personas.
+El sha corto es un **marcador de vigencia, no una prueba de integridad**. Indica que el informe cita *esta* versión y no una anterior. No demuestra que alguien leyera el archivo: el sha se puede calcular sin abrirlo, y un resultado `WRONG` o `STALE` imprime el actual. 8 caracteres hexadecimales (32 bits) y SHA-1 no están pensados para resistir a quien falsifique un valor a propósito. Úsalo para detectar lecturas antiguas, no para autenticar personas.
 
 El informe también puede citar un prefijo más largo del mismo SHA-1, hasta los 40 caracteres que imprime `shasum ARCHIVO`; se compara como prefijo, así que un valor más largo se comprueba en cada carácter que da.
 

@@ -2,11 +2,11 @@ English | [Español](README.es.md)
 
 # read-check
 
-Prove that a report was written after reading the *current* version of a file (rules, a spec, a checklist). The report cites a line such as `read 2026-02-01, sha 1a2b3c4d`; `read-check` compares that sha with the real file, and can tell a stale version from a wrong one using git history. File contents are never printed.
+Check that a report cites the *current* version of a file (rules, a spec, a checklist). The report cites a line such as `read 2026-02-01, sha 1a2b3c4d`; `read-check` compares that sha with the real file. With `--history`, it can also recognise an older committed version of the same path. It does not follow renames or look at unmerged branches, and it needs the full git history: in a shallow clone (the default in GitHub Actions; use `fetch-depth: 0`) an older version may be reported as wrong. File contents are never printed.
 
 ## About the 8-character sha
 
-The short sha is a **freshness marker, not an integrity proof**. It tells you the author saw *this* version rather than an earlier one; 8 hex characters (32 bits) and SHA-1 are not meant to resist someone who deliberately forges a matching value. Use it to catch stale reads, not to authenticate people.
+The short sha is a **freshness marker, not an integrity proof**. It tells you the report cites *this* version rather than an earlier one. It does not show that anyone read the file: the sha can be computed without opening it, and a `WRONG` or `STALE` result prints the current one. 8 hex characters (32 bits) and SHA-1 are not meant to resist someone who deliberately forges a matching value. Use it to catch stale reads, not to authenticate people.
 
 A report may also cite a longer prefix of the same SHA-1, up to the full 40 characters that `shasum FILE` prints; it is matched as a prefix, so a longer value is checked on every character it gives.
 

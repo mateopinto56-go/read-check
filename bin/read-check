@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""read-check: verify that a report proves its author read the CURRENT version of a file.
+"""read-check: verify that a report cites the CURRENT version of a file.
 
 A report must contain a line like:   read 2026-01-31, sha 1a2b3c4d
 where the sha is the first 8 hex chars of the SHA-1 of the whole file (same as `shasum FILE`).
@@ -7,7 +7,7 @@ Longer prefixes, up to the full 40 chars that `shasum FILE` prints, are accepted
 
   read-check sha FILE                      print the 8-char sha of FILE
   read-check check REPORT FILE [--history] exit 0 if the report cites the current sha
-                                           (--history also accepts any earlier git version of FILE, reported as STALE)
+                                           (--history also looks for older committed versions of FILE at the same path; a match is reported as STALE, exit 3)
                                            (after -- every argument is a path: check -- -report.md FILE)
 Exit codes: 0 current, 3 stale (found in history only), 1 missing or wrong, 2 usage error.
 The content of FILE is never printed.
