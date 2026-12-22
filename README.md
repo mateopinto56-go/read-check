@@ -25,6 +25,8 @@ bin/read-check sha RULES.md                       # prints e.g. 1a2b3c4d
 bin/read-check check report.md RULES.md --history # exit 0 current, 3 stale, 1 wrong/missing
 ```
 
+`RULES.md` and `report.md` are your own files (they are not in this repository): replace them with the file that had to be read and the report to verify. The report must contain a line like `read 2026-02-01, sha 1a2b3c4d`, using the date you read the file and the value printed by `sha`.
+
 ## Tests
 
 ```sh

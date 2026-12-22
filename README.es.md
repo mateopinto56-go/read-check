@@ -25,6 +25,8 @@ bin/read-check sha RULES.md                       # imprime p. ej. 1a2b3c4d
 bin/read-check check report.md RULES.md --history # exit 0 vigente, 3 antiguo, 1 mal/falta
 ```
 
+`RULES.md` y `report.md` son archivos tuyos (no están en este repositorio): cámbialos por el archivo que había que leer y el informe que quieres comprobar. El informe debe contener una línea como `read 2026-02-01, sha 1a2b3c4d`, con la fecha en que leíste el archivo y el valor que imprime `sha`.
+
 ## Pruebas
 
 ```sh
