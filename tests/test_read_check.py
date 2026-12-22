@@ -153,6 +153,18 @@ class ReadCheck(unittest.TestCase):
         r = run("check", self.report(hashlib.sha1(listing).hexdigest()[:8]), self.f, "--history")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
 
+    def test_stale_detected_when_checkout_converts_line_endings(self):
+        git = lambda *a: subprocess.run(["git", "-C", str(self.d), "-c", "user.name=t", "-c", "user.email=t@example.com", *a], check=True, capture_output=True)
+        git("init", "-q"); (self.d / ".gitattributes").write_text("*.md text eol=crlf\n")
+        sub = self.d / "docs"; sub.mkdir(); f = sub / "rules.md"
+        f.write_bytes(b"rule one\r\n"); git("add", "."); git("commit", "-q", "-m", "v1")
+        old = hashlib.sha1(f.read_bytes()).hexdigest()[:8]   # what the author saw on disk
+        lf = hashlib.sha1(b"rule one\n").hexdigest()[:8]     # what git stores
+        f.write_bytes(b"rule two\r\n"); git("commit", "-qam", "v2")
+        for sha in (old, lf):
+            r = run("check", self.report(sha), f, "--history")
+            self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
+
     def test_content_not_printed(self):
         self.assertNotIn("rule one", run("check", self.report(self.sha), self.f).stdout)
 
