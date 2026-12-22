@@ -13,7 +13,7 @@ A report may also cite a longer prefix of the same SHA-1, up to the full 40 char
 ## Install
 
 ```sh
-git clone <this repo> && cd read-check && chmod +x bin/read-check
+git clone https://github.com/mateopinto56-go/read-check.git && cd read-check
 ```
 
 Python 3.8+ and git (only for `--history`). No dependencies.

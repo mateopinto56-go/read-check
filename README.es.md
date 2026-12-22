@@ -13,7 +13,7 @@ El informe también puede citar un prefijo más largo del mismo SHA-1, hasta los
 ## Instalación
 
 ```sh
-git clone <este repositorio> && cd read-check && chmod +x bin/read-check
+git clone https://github.com/mateopinto56-go/read-check.git && cd read-check
 ```
 
 Python 3.8+ y git (solo para `--history`). Sin dependencias.

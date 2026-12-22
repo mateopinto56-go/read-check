@@ -6,6 +6,7 @@ Thanks for your interest in improving read-check. Small, focused changes are the
 
 - Python 3.8 or newer (CI uses 3.12)
 - Bash
+- git (the tests create temporary repositories)
 
 ## Setup
 
