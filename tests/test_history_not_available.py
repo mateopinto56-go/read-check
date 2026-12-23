@@ -26,7 +26,7 @@ class HistoryNotAvailable(unittest.TestCase):
         self.check(f)
 
     def test_repository_of_another_user(self):
-        self.check(self.f, {"GIT_TEST_ASSUME_DIFFERENT_OWNER": "1", "GIT_CONFIG_GLOBAL": os.devnull})
+        self.check(self.f, {"GIT_TEST_ASSUME_DIFFERENT_OWNER": "1", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"})  # GitHub trusts every folder there
 
     def test_shallow_clone(self):
         self.git("clone", "-q", "--depth", "1", self.repo.as_uri(), str(self.d / "shallow"))
