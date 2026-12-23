@@ -49,7 +49,11 @@ def use_repository_of(path: Path):
     if subprocess.run(["git", "-C", str(path.parent), "rev-parse", "--git-dir"], env=env, capture_output=True).returncode == 0:
         os.environ.clear(); os.environ.update(env)
 
+def no_history(path: Path, why: str):
+    print(f"read-check: --history: cannot tell stale from wrong for {path.name!r}: {why}", file=sys.stderr)
+
 def history_shas(path: Path):
+    revs = None
     try:
         use_repository_of(path)
         revs = subprocess.run(["git", "-C", str(path.parent), "--literal-pathspecs", "log", "--full-history", "--format=%H", "--", path.name],
@@ -69,8 +73,11 @@ def history_shas(path: Path):
             done = subprocess.run(["git", "-C", str(path.parent), "cat-file", "--filters", f"--path={prefix}{path.name}", obj], capture_output=True)
             if done.returncode == 0:
                 yield sha_full(done.stdout)
-    except (subprocess.CalledProcessError, FileNotFoundError):
-        return
+        if subprocess.run(["git", "-C", str(path.parent), "rev-parse", "--is-shallow-repository"], capture_output=True, text=True).stdout.strip() == "true":
+            no_history(path, "this is a shallow clone, older versions are missing")
+    except (subprocess.CalledProcessError, FileNotFoundError) as e:
+        if revs is None:   # git log itself failed: not a repository, not the owner, git not installed
+            no_history(path, ((getattr(e, "stderr", "") or str(e)).strip().splitlines() or ["git failed"])[0])
 
 def main(argv):
     if argv[:1] == ["sha"] and ((len(argv) == 2 and (not argv[1].startswith("-") or Path(argv[1]).is_file())) or (len(argv) == 3 and argv[1] == "--")):
