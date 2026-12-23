@@ -36,6 +36,18 @@ def valid_date(text: str) -> bool:
     except ValueError:
         return False
 
+def as_on_disk(path: Path) -> Path:
+    """macOS opens RULES.md as rules.md, but git only knows the name as it is stored."""
+    try:
+        names = os.listdir(path.parent)
+        if path.name not in names:
+            for n in names:
+                if n.casefold() == path.name.casefold() and os.path.samefile(path.parent / n, path):
+                    return path.with_name(n)
+    except OSError:
+        pass
+    return path
+
 def read(path: Path) -> bytes:
     """Read a file or exit 2 (usage error) with one line on stderr, so a bad path is not mistaken for a wrong sha."""
     try:
@@ -102,7 +114,7 @@ def main(argv):
         current, full = sha8(data), sha_full(data)
         if cites(found, full):
             print(f"OK: report cites current sha {current}"); return 0
-        if "--history" in opts and any(cites(found, old) for old in history_shas(target.resolve())):
+        if "--history" in opts and any(cites(found, old) for old in history_shas(as_on_disk(target.resolve()))):
             print(f"STALE: report cites an older version; current is {current}"); return 3
         shas = list(dict.fromkeys(found))  # distinct, in order
         sep = "; " if len(shas) > 1 else ", "
