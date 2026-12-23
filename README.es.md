@@ -2,18 +2,22 @@
 
 # read-check
 
-Comprueba que un informe se escribió tras leer la versión *actual* de un archivo (reglas, una especificación, una lista de control). El informe cita una línea como `read 2026-02-01, sha 1a2b3c4d`; `read-check` compara ese sha con el archivo real y, con el historial de git, distingue una versión antigua de una equivocada. Nunca imprime el contenido del archivo.
+Comprueba que un informe cita la versión *actual* de un archivo, como unas reglas, una especificación o una lista de control. El informe debe contener una línea como `read 2026-02-01, sha 1a2b3c4d`. `read-check` compara ese sha con el SHA-1 del archivo: el valor que imprime `shasum ARCHIVO`, no un commit de Git.
+
+No demuestra que alguien leyera el archivo ni compara la fecha con nada. Nunca imprime el contenido del archivo.
+
+Con `--history` también reconoce una versión anterior guardada en git con la misma ruta. No sigue cambios de nombre ni mira ramas sin fusionar, y necesita el historial completo: en un clon superficial (lo normal en GitHub Actions; usa `fetch-depth: 0`) una versión antigua puede salir como equivocada.
 
 ## Sobre el sha de 8 caracteres
 
-El sha corto es un **marcador de vigencia, no una prueba de integridad**. Indica que quien escribió vio *esta* versión y no una anterior; 8 caracteres hexadecimales (32 bits) y SHA-1 no están pensados para resistir a quien falsifique un valor a propósito. Úsalo para detectar lecturas antiguas, no para autenticar personas.
+El sha corto es un **marcador de vigencia, no una prueba de integridad**. Indica que el informe cita *esta* versión y no una anterior. No demuestra que alguien leyera el archivo: el sha se puede calcular sin abrirlo, y un resultado `WRONG` o `STALE` imprime el actual. 8 caracteres hexadecimales (32 bits) y SHA-1 no están pensados para resistir a quien falsifique un valor a propósito. Úsalo para detectar lecturas antiguas, no para autenticar personas.
 
 El informe también puede citar un prefijo más largo del mismo SHA-1, hasta los 40 caracteres que imprime `shasum ARCHIVO`; se compara como prefijo, así que un valor más largo se comprueba en cada carácter que da.
 
 ## Instalación
 
 ```sh
-git clone <este repositorio> && cd read-check && chmod +x bin/read-check
+git clone https://github.com/mateopinto56-go/read-check.git && cd read-check
 ```
 
 Python 3.8+ y git (solo para `--history`). Sin dependencias.
@@ -21,9 +25,11 @@ Python 3.8+ y git (solo para `--history`). Sin dependencias.
 ## Ejemplo
 
 ```sh
-bin/read-check sha RULES.md                       # imprime p. ej. 1a2b3c4d
-bin/read-check check report.md RULES.md --history # exit 0 vigente, 3 antiguo, 1 mal/falta
+bin/read-check sha RULES.md
+bin/read-check check report.md RULES.md --history
 ```
+
+`RULES.md` y `report.md` son archivos tuyos (no están en este repositorio): cámbialos por el archivo que había que leer y el informe que quieres comprobar. El informe debe contener una línea como `read 2026-02-01, sha 1a2b3c4d`, con la fecha en que leíste el archivo y el valor que imprime `sha` (por ejemplo `1a2b3c4d`). `check` sale con `0` si la lectura está vigente, con `3` si es antigua, con `1` si está mal o falta y con `2` si no se puede leer un archivo o la orden está mal escrita.
 
 ## Pruebas
 

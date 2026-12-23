@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""read-check: verify that a report proves its author read the CURRENT version of a file.
+"""read-check: verify that a report cites the CURRENT version of a file.
 
 A report must contain a line like:   read 2026-01-31, sha 1a2b3c4d
 where the sha is the first 8 hex chars of the SHA-1 of the whole file (same as `shasum FILE`).
@@ -7,15 +7,19 @@ Longer prefixes, up to the full 40 chars that `shasum FILE` prints, are accepted
 
   read-check sha FILE                      print the 8-char sha of FILE
   read-check check REPORT FILE [--history] exit 0 if the report cites the current sha
-                                           (--history also accepts any earlier git version of FILE, reported as STALE)
+                                           (--history also looks for older committed versions of FILE at the same path; a match is reported as STALE, exit 3)
                                            (after -- every argument is a path: check -- -report.md FILE)
-Exit codes: 0 current, 3 stale (found in history only), 1 missing or wrong, 2 usage error.
+Exit codes: 0 current, 3 stale (found in history only), 1 missing or wrong, 2 usage error or a file that cannot be read.
 The content of FILE is never printed.
 """
-import datetime, hashlib, re, subprocess, sys
+import datetime, hashlib, os, re, subprocess, sys
 from pathlib import Path
 
-LINE = re.compile(r"\bread\s+(\d{4}-\d{2}-\d{2})\s*,\s*sha\s+([0-9a-f]{8,40})\b", re.I)
+# "bread" and "last_read" are other words. A Markdown "_" before "read" is not part of it, and neither is an escape whose
+# last letter touches it: \u201cread in JSON, \x1b[1mread or ^[[1mread in terminal output, \fBread in a man page, %0Aread
+ESCAPE = (r"\\u[0-9a-f]{4}|\\U[0-9a-f]{8}|\\x[0-9a-f]{2}|[%=][0-9a-f]{2}|\\f(?:[a-z]|\([a-z]{2})|\\[a-z]"
+          r"|\[(?:[0-9;:?]+[a-z]|[mk])|(?:\x1b|\\x1b|\\u001b|\\033|\\e|\^\[)\([a-z]")
+LINE = re.compile(rf"(?:(?<![a-z])(?<![a-z]_)|(?:{ESCAPE})_?)read\s+(\d{{4}}-\d{{2}}-\d{{2}})\s*,\s*sha\s+([0-9a-f]{{8,40}})\b", re.I)
 
 def sha_full(data: bytes) -> str:
     return hashlib.sha1(data).hexdigest()
@@ -33,6 +37,18 @@ def valid_date(text: str) -> bool:
     except ValueError:
         return False
 
+def as_on_disk(path: Path) -> Path:
+    """macOS opens RULES.md as rules.md, but git only knows the name as it is stored."""
+    try:
+        names = os.listdir(path.parent)
+        if path.name not in names:
+            for n in names:
+                if n.casefold() == path.name.casefold() and os.path.samefile(path.parent / n, path):
+                    return path.with_name(n)
+    except OSError:
+        pass
+    return path
+
 def read(path: Path) -> bytes:
     """Read a file or exit 2 (usage error) with one line on stderr, so a bad path is not mistaken for a wrong sha."""
     try:
@@ -40,29 +56,55 @@ def read(path: Path) -> bytes:
     except OSError as e:
         print(f"read-check: cannot read {str(path)!r}: {e.strerror or repr(e)}", file=sys.stderr); sys.exit(2)
 
-def history_shas(path: Path):
-    try:
-        revs = subprocess.run(["git", "-C", str(path.parent), "--literal-pathspecs", "log", "--format=%H", "--", path.name],
-                              capture_output=True, text=True, check=True).stdout.split()
-        for r in revs:
-            entry = subprocess.run(["git", "-C", str(path.parent), "--literal-pathspecs", "ls-tree", r, "--", path.name],
-                                   capture_output=True, check=True).stdout.split()   # mode type object name
-            if len(entry) < 3 or entry[1] != b"blob":
-                continue   # deleted in this revision, or not a file here: keep looking further back
-            # an unreadable blob raises and stops the scan, as before
-            blob = subprocess.run(["git", "-C", str(path.parent), "cat-file", "blob", entry[2].decode()], capture_output=True, check=True).stdout
-            yield sha_full(blob)
-    except (subprocess.CalledProcessError, FileNotFoundError):
-        return
+def environments():
+    """The one received, then one without GIT_DIR and the like: in a git hook they name the repository of the hook."""
+    yield dict(os.environ)
+    if {"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR"} & set(os.environ):
+        yield {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_PREFIX")}
+
+def reason(e) -> str:
+    """The first line of what git said, or the error of not being able to run it."""
+    return ((getattr(e, "stderr", None) or b"").decode(errors="replace").strip() or str(e)).splitlines()[0]
+
+def found_in_history(found, path: Path) -> bool:
+    failed, incomplete, searched = [], [], False
+    names = dict.fromkeys((path, as_on_disk(path)))   # as typed, then as it is on disk: git may store either
+    for env, name in ((env, name) for env in environments() for name in names):
+        git = lambda *a: subprocess.run(["git", "-C", str(name.parent), "--literal-pathspecs", *a], env=env, capture_output=True, check=True).stdout
+        try:
+            revs = git("log", "--full-history", "--format=%H", "--", name.name).decode().split()
+        except (subprocess.CalledProcessError, OSError) as e:   # not a repository, not the owner, git not installed
+            failed.append(reason(e)); continue
+        searched = True
+        try:
+            prefix = os.fsdecode(git("rev-parse", "--show-prefix")).rstrip("\n")
+            for r in revs:
+                entry = git("ls-tree", r, "--", name.name).split()   # mode type object name
+                if len(entry) < 3 or entry[1] != b"blob":
+                    continue   # deleted in this revision, or not a file here: keep looking further back
+                obj = entry[2].decode()
+                if cites(found, sha_full(git("cat-file", "blob", obj))):   # an unreadable blob stops the scan
+                    return True
+                # eol attributes and filters make the file on disk differ from the stored blob: match that form too
+                done = subprocess.run(["git", "-C", str(name.parent), "cat-file", "--filters", f"--path={prefix}{name.name}", obj], env=env, capture_output=True)
+                if done.returncode == 0 and cites(found, sha_full(done.stdout)):
+                    return True
+            if git("rev-parse", "--is-shallow-repository").strip() == b"true":
+                incomplete.append("this is a shallow clone, older versions are missing")
+        except (subprocess.CalledProcessError, OSError) as e:   # a damaged object, or a partial clone that cannot fetch
+            incomplete.append(reason(e))
+    for why in (incomplete or ([] if searched else failed))[:1]:
+        print(f"read-check: --history: cannot tell stale from wrong for {path.name!r}: {why}", file=sys.stderr)
+    return False
 
 def main(argv):
-    if argv[:1] == ["sha"] and ((len(argv) == 2 and not argv[1].startswith("-")) or (len(argv) == 3 and argv[1] == "--")):
+    if argv[:1] == ["sha"] and ((len(argv) == 2 and (not argv[1].startswith("-") or Path(argv[1]).is_file())) or (len(argv) == 3 and argv[1] == "--")):
         print(sha8(read(Path(argv[-1])))); return 0
     if argv and argv[0] == "check":
         args = argv[1:]
         end = args.index("--") if "--" in args else len(args)   # after -- every argument is a path
-        opts = [a for a in args[:end] if a.startswith("-")]
-        paths = [a for a in args[:end] if not a.startswith("-")] + args[end + 1:]
+        opts = [a for a in args[:end] if a == "--history" or a.startswith("-") and not Path(a).is_file()]
+        paths = [a for a in args[:end] if a not in opts] + args[end + 1:]
         unknown = [o for o in opts if o != "--history"]
         if unknown or len(paths) != 2:
             print(f"read-check: unknown option {unknown[0]!r}" if unknown else "read-check: check needs exactly REPORT and FILE", file=sys.stderr); return 2
@@ -78,7 +120,7 @@ def main(argv):
         current, full = sha8(data), sha_full(data)
         if cites(found, full):
             print(f"OK: report cites current sha {current}"); return 0
-        if "--history" in opts and any(cites(found, old) for old in history_shas(target.resolve())):
+        if "--history" in opts and found_in_history(found, target.resolve()):
             print(f"STALE: report cites an older version; current is {current}"); return 3
         shas = list(dict.fromkeys(found))  # distinct, in order
         sep = "; " if len(shas) > 1 else ", "
