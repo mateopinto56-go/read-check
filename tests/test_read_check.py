@@ -74,7 +74,9 @@ class ReadCheck(unittest.TestCase):
         for text in (f"_{line} (rules)._", f"__{line}.__", json.dumps({"text": f"Done.\n{line}\n"}), json.dumps({"text": f"Done.\n_{line}._"}),
                      f"\x1b[1m{line}\x1b[0m", f"\x1b[1;32m{line}\x1b[0m", f"\u5df2{line}",
                      json.dumps(f"\u201c{line}\u201d"), json.dumps(f"\u00ab{line}\u00bb"), json.dumps(f"\x1b[1m{line}\x1b[0m"), json.dumps(json.dumps(f"a\n{line}")),
-                     f"\x1b[01;31m\x1b[K{line}\x1b[m\x1b[K", f"\x1b[2K{line}"):   # the last two: grep --color, a redrawn line
+                     f"\x1b[01;31m\x1b[K{line}\x1b[m\x1b[K", f"\x1b[2K{line}",   # grep --color, a redrawn line
+                     *(before + line for before in ("\\x1b[1m", "\\033[1m", "\\e[1m", "^[[1m", "[1m", "\x1b(B", "\\033(B", "\\fB", "\\f(CW",
+                                                    "\\xc2\\xab", "\\U0001f4dc", "%0A", "=C2=AB", "\\", "\\r", "\\f", "\\b", "\\n_"))):
             with self.subTest(text=text):
                 r.write_text(text, encoding="utf-8")
                 self.assertEqual(run("check", r, self.f).returncode, 0)
