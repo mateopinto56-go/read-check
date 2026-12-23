@@ -115,10 +115,11 @@ class ReadCheck(unittest.TestCase):
         self.assertEqual((r.returncode, r.stdout.strip()), (0, self.sha), r.stderr)
         for name in ("--", "--unknown"):
             (self.d / name).write_text("rule one\n")
-            r = run("sha", name, cwd=self.d)   # without -- it is a usage error, not a path
-            self.assertEqual((r.returncode, r.stdout, len(r.stderr.splitlines())), (2, "", 1), r.stderr)
-            r = run("sha", "--", name, cwd=self.d)
-            self.assertEqual((r.returncode, r.stdout.strip()), (0, self.sha), r.stderr)
+            for args in (("sha", name), ("sha", "--", name)):   # sha has no options, so an existing file is not ambiguous
+                r = run(*args, cwd=self.d)
+                self.assertEqual((r.returncode, r.stdout.strip()), (0, self.sha), r.stderr)
+        r = run("sha", "--missing", cwd=self.d)
+        self.assertEqual((r.returncode, r.stdout, len(r.stderr.splitlines())), (2, "", 1), r.stderr)
 
     def test_diagnostics_stay_on_one_line(self):
         for args in (("sha", self.d / "a\nb"), ("check", self.report(self.sha), self.f, "--x\ny"), ("sha", self.f, "x\ny"), ()):
