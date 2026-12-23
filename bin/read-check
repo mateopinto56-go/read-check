@@ -12,7 +12,7 @@ Longer prefixes, up to the full 40 chars that `shasum FILE` prints, are accepted
 Exit codes: 0 current, 3 stale (found in history only), 1 missing or wrong, 2 usage error or a file that cannot be read.
 The content of FILE is never printed.
 """
-import datetime, hashlib, re, subprocess, sys
+import datetime, hashlib, os, re, subprocess, sys
 from pathlib import Path
 
 # "bread" and "last_read" are other words, but a Markdown "_" before "read" is not part of it
@@ -43,8 +43,15 @@ def read(path: Path) -> bytes:
     except OSError as e:
         print(f"read-check: cannot read {str(path)!r}: {e.strerror or repr(e)}", file=sys.stderr); sys.exit(2)
 
+def use_repository_of(path: Path):
+    """In a git hook, GIT_DIR and the like name the repository of the hook. Prefer the one that holds the file, if there is one."""
+    env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_PREFIX")}
+    if subprocess.run(["git", "-C", str(path.parent), "rev-parse", "--git-dir"], env=env, capture_output=True).returncode == 0:
+        os.environ.clear(); os.environ.update(env)
+
 def history_shas(path: Path):
     try:
+        use_repository_of(path)
         revs = subprocess.run(["git", "-C", str(path.parent), "--literal-pathspecs", "log", "--full-history", "--format=%H", "--", path.name],
                               capture_output=True, text=True, check=True).stdout.split()
         prefix = subprocess.run(["git", "-C", str(path.parent), "rev-parse", "--show-prefix"],
