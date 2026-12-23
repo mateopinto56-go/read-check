@@ -1,4 +1,4 @@
-import hashlib, subprocess, tempfile, unittest
+import hashlib, json, subprocess, tempfile, unittest
 from pathlib import Path
 
 BIN = Path(__file__).resolve().parent.parent / "bin" / "read-check"
@@ -64,8 +64,18 @@ class ReadCheck(unittest.TestCase):
 
     def test_read_must_be_a_whole_word(self):
         r = self.d / "r.md"
-        r.write_text(f"bread 2026-02-01, sha {self.sha}\n")
-        self.assertEqual(run("check", r, self.f).returncode, 1)
+        for before in ("b", "proof", "Proof", "last_"):
+            with self.subTest(before=before):
+                r.write_text(f"{before}read 2026-02-01, sha {self.sha}\n")
+                self.assertEqual(run("check", r, self.f).returncode, 1)
+
+    def test_markup_next_to_read_does_not_hide_the_citation(self):
+        r, line = self.d / "r.md", f"read 2026-02-01, sha {self.sha}"
+        for text in (f"_{line} (rules)._", f"__{line}.__", json.dumps({"text": f"Done.\n{line}\n"}), json.dumps({"text": f"Done.\n_{line}._"}),
+                     f"\x1b[1m{line}\x1b[0m", f"\x1b[1;32m{line}\x1b[0m", f"\u5df2{line}"):
+            with self.subTest(text=text):
+                r.write_text(text, encoding="utf-8")
+                self.assertEqual(run("check", r, self.f).returncode, 0)
 
     def test_stale_detected_via_git_history(self):
         git = lambda *a: subprocess.run(["git", "-C", str(self.d), "-c", "user.name=t", "-c", "user.email=t@example.com", *a], check=True, capture_output=True)
