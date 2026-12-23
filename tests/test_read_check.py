@@ -1,4 +1,4 @@
-import hashlib, json, subprocess, tempfile, unittest
+import hashlib, json, os, subprocess, tempfile, unittest
 from pathlib import Path
 
 BIN = Path(__file__).resolve().parent.parent / "bin" / "read-check"
@@ -167,6 +167,17 @@ class ReadCheck(unittest.TestCase):
         # a directory listing is not a version of the file, so citing its sha is WRONG, not STALE
         r = run("check", self.report(hashlib.sha1(listing).hexdigest()[:8]), self.f, "--history")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
+    def test_stale_detected_in_an_accented_folder_without_a_utf8_locale(self):
+        git = lambda *a: subprocess.run(["git", "-C", str(self.d), "-c", "user.name=t", "-c", "user.email=t@example.com", *a], check=True, capture_output=True)
+        f = self.d / "\u00cdndice" / "reglas \u00f1.md"; f.parent.mkdir(); f.write_text("rule one\n")
+        git("init", "-q"); git("add", "."); git("commit", "-q", "-m", "v1")
+        f.write_text("rule two\n"); git("commit", "-qam", "v2")
+        for name in ("C", "en_US.US-ASCII", "en_US.ISO8859-1"):   # Linux fails with the first, macOS with the second
+            with self.subTest(locale=name):
+                env = {**os.environ, "LC_ALL": name, "PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0"}
+                r = subprocess.run(["python3", str(BIN), "check", str(self.report(self.sha)), str(f), "--history"], capture_output=True, env=env)
+                self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
 
     def test_stale_detected_when_checkout_converts_line_endings(self):
         git = lambda *a: subprocess.run(["git", "-C", str(self.d), "-c", "user.name=t", "-c", "user.email=t@example.com", *a], check=True, capture_output=True)
