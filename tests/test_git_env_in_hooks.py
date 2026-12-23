@@ -31,6 +31,13 @@ class GitEnvInHooks(unittest.TestCase):
         r = subprocess.run(["python3", str(BIN), "check", str(self.report), str(self.f), "--history"], env=env, capture_output=True, text=True, timeout=20)
         self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
 
+    def test_git_dir_set_on_purpose_wins_over_a_repository_next_to_the_file(self):
+        (self.repo / ".git").rename(self.d / "store")
+        self.git("init", "-q"); self.git("add", "."); self.git("commit", "-q", "-m", "another history")
+        env = {**os.environ, "GIT_DIR": str(self.d / "store"), "GIT_WORK_TREE": str(self.repo)}
+        r = subprocess.run(["python3", str(BIN), "check", str(self.report), str(self.f), "--history"], env=env, capture_output=True, text=True, timeout=20)
+        self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
