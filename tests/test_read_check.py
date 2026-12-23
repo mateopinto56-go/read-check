@@ -155,7 +155,8 @@ class ReadCheck(unittest.TestCase):
         r = run("check", self.report(first_sha), self.f, "--history")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertTrue(r.stdout.startswith("WRONG:"), r.stdout)
-        self.assertEqual(r.stderr, "")
+        self.assertEqual(len(r.stderr.splitlines()), 1, r.stderr)
+        self.assertIn("cannot tell stale from wrong", r.stderr)
 
     def test_history_ignores_revisions_where_path_was_a_directory(self):
         git = lambda *a: subprocess.run(["git", "-C", str(self.d), "-c", "user.name=t", "-c", "user.email=t@example.com", *a], check=True, capture_output=True)
