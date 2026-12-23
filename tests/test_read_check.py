@@ -108,6 +108,8 @@ class ReadCheck(unittest.TestCase):
         (self.d / "-report.md").write_text(self.report(self.sha).read_text())
         r = run("check", "--history", "--", "-report.md", self.f, cwd=self.d)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        r = run("check", "-report.md", self.f, "--history", cwd=self.d)   # the name of an existing file is not an unknown option
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         r = run("check", "--", "--history", self.f, cwd=self.d)   # after -- it is a path, and it does not exist
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertEqual(len(r.stderr.splitlines()), 1, r.stderr)

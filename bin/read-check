@@ -97,8 +97,8 @@ def main(argv):
     if argv and argv[0] == "check":
         args = argv[1:]
         end = args.index("--") if "--" in args else len(args)   # after -- every argument is a path
-        opts = [a for a in args[:end] if a.startswith("-")]
-        paths = [a for a in args[:end] if not a.startswith("-")] + args[end + 1:]
+        opts = [a for a in args[:end] if a == "--history" or a.startswith("-") and not Path(a).is_file()]
+        paths = [a for a in args[:end] if a not in opts] + args[end + 1:]
         unknown = [o for o in opts if o != "--history"]
         if unknown or len(paths) != 2:
             print(f"read-check: unknown option {unknown[0]!r}" if unknown else "read-check: check needs exactly REPORT and FILE", file=sys.stderr); return 2
