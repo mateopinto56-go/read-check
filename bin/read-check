@@ -15,8 +15,10 @@ The content of FILE is never printed.
 import datetime, hashlib, re, subprocess, sys
 from pathlib import Path
 
-# "bread" and "last_read" are other words; a Markdown "_", the \n of a JSON string or a colour code before "read" is not part of it
-LINE = re.compile(r"(?:(?<![a-z])(?<![a-z]_)|(?:\\[nrt]|\x1b\[[\d;]*m)_?)read\s+(\d{4}-\d{2}-\d{2})\s*,\s*sha\s+([0-9a-f]{8,40})\b", re.I)
+# "bread" and "last_read" are other words, but a Markdown "_" before "read" is not part of it
+LINE = re.compile(r"(?<![a-z])(?<![a-z]_)read\s+(\d{4}-\d{2}-\d{2})\s*,\s*sha\s+([0-9a-f]{8,40})\b", re.I)
+# colour codes and JSON escapes end in a letter that would stick to "read": \x1b[1mread, \nread, \u201cread
+ESCAPE = re.compile(r"(?:\x1b|\\u001b)\[[0-?]*[@-~]|\\u[0-9a-f]{4}|\\[nrt]", re.I)
 
 def sha_full(data: bytes) -> str:
     return hashlib.sha1(data).hexdigest()
@@ -75,7 +77,7 @@ def main(argv):
         if unknown or len(paths) != 2:
             print(f"read-check: unknown option {unknown[0]!r}" if unknown else "read-check: check needs exactly REPORT and FILE", file=sys.stderr); return 2
         report, target = Path(paths[0]), Path(paths[1])
-        lines = LINE.findall(read(report).decode(errors="replace"))
+        lines = LINE.findall(ESCAPE.sub(" ", read(report).decode(errors="replace")))
         found = [sha.lower() for date, sha in lines if valid_date(date)]
         bad_dates = [date for date, _ in lines if not valid_date(date)]
         data = read(target)

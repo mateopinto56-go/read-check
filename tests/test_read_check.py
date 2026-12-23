@@ -72,7 +72,9 @@ class ReadCheck(unittest.TestCase):
     def test_markup_next_to_read_does_not_hide_the_citation(self):
         r, line = self.d / "r.md", f"read 2026-02-01, sha {self.sha}"
         for text in (f"_{line} (rules)._", f"__{line}.__", json.dumps({"text": f"Done.\n{line}\n"}), json.dumps({"text": f"Done.\n_{line}._"}),
-                     f"\x1b[1m{line}\x1b[0m", f"\x1b[1;32m{line}\x1b[0m", f"\u5df2{line}"):
+                     f"\x1b[1m{line}\x1b[0m", f"\x1b[1;32m{line}\x1b[0m", f"\u5df2{line}",
+                     json.dumps(f"\u201c{line}\u201d"), json.dumps(f"\u00ab{line}\u00bb"), json.dumps(f"\x1b[1m{line}\x1b[0m"), json.dumps(json.dumps(f"a\n{line}")),
+                     f"\x1b[01;31m\x1b[K{line}\x1b[m\x1b[K", f"\x1b[2K{line}"):   # the last two: grep --color, a redrawn line
             with self.subTest(text=text):
                 r.write_text(text, encoding="utf-8")
                 self.assertEqual(run("check", r, self.f).returncode, 0)
