@@ -60,7 +60,8 @@ class ReadCheck(unittest.TestCase):
 
     def test_missing_line(self):
         r = self.d / "r.md"; r.write_text("nothing here")
-        self.assertEqual(run("check", r, self.f).returncode, 1)
+        out = run("check", r, self.f)
+        self.assertEqual(out.returncode, 1); self.assertIn("MISSING", out.stdout)
 
     def test_read_must_be_a_whole_word(self):
         r = self.d / "r.md"
