@@ -225,7 +225,10 @@ class ReadCheck(unittest.TestCase):
         self.assertEqual(run("check", self.report(self.sha), self.d / "renamed.md", "--history").returncode, 1)
 
     def test_content_not_printed(self):
-        self.assertNotIn("rule one", run("check", self.report(self.sha), self.f).stdout)
+        for sha, code in ((self.sha, 0), ("deadbeef", 1)):
+            with self.subTest(sha=sha):
+                out = run("check", self.report(sha), self.f)
+                self.assertEqual(out.returncode, code, out.stderr); self.assertNotIn("rule one", out.stdout + out.stderr)
 
 if __name__ == "__main__":
     unittest.main()
