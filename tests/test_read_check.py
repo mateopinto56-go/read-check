@@ -3,12 +3,25 @@ from pathlib import Path
 
 BIN = Path(__file__).resolve().parent.parent / "bin" / "read-check"
 
-def run(*a, cwd=None):
-    return subprocess.run(["python3", str(BIN), *map(str, a)], capture_output=True, text=True, cwd=cwd)
+def run(*a, **options):
+    return subprocess.run(["python3", str(BIN), *map(str, a)], capture_output=True, text=True, timeout=20, **options)
 
-class ReadCheck(unittest.TestCase):
+class GitRepo(unittest.TestCase):
+    """docs/rules.md with two committed versions, and a report that cites the first one."""
     def setUp(self):
-        self.d = Path(tempfile.mkdtemp())
+        self.d = Path(tempfile.mkdtemp()).resolve(); self.repo = self.d / "repo"; (self.repo / "docs").mkdir(parents=True)
+        self.f = self.repo / "docs" / "rules.md"; self.f.write_text("one\n")
+        self.report = self.d / "report.md"
+        self.report.write_text("read 2026-02-01, sha %s\n" % hashlib.sha1(b"one\n").hexdigest()[:8])
+        self.git("init", "-q"); self.git("add", "."); self.git("commit", "-q", "-m", "v1")
+        self.f.write_text("two\n"); self.git("commit", "-qam", "v2")
+
+    def git(self, *a, cwd=None):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *a], cwd=cwd or self.repo, check=True, capture_output=True, text=True, timeout=20)
+
+class ReadCheck(GitRepo):
+    def setUp(self):
+        self.d = self.repo = Path(tempfile.mkdtemp())
         self.f = self.d / "rules.md"; self.f.write_text("rule one\n")
         self.sha = hashlib.sha1(self.f.read_bytes()).hexdigest()[:8]
 
@@ -23,19 +36,11 @@ class ReadCheck(unittest.TestCase):
                 self.assertIn("read-check", result.stdout)
                 self.assertEqual(result.stderr, "")
 
-    def test_missing_or_invalid_command_still_exits_with_usage_error(self):
-        for args in ((), ("unknown",), ("--help", "extra")):
-            with self.subTest(args=args):
-                self.assertEqual(run(*args).returncode, 2)
-
     def test_sha_matches_shasum(self):
         self.assertEqual(run("sha", self.f).stdout.strip(), self.sha)
 
     def test_ok(self):
         self.assertEqual(run("check", self.report(self.sha), self.f).returncode, 0)
-
-    def test_wrong(self):
-        self.assertEqual(run("check", self.report("deadbeef"), self.f).returncode, 1)
 
     def test_wrong_names_every_cited_sha(self):
         r = self.d / "two.md"; r.write_text("read 2026-01-01, sha aaaaaaaa\nread 2026-02-01, sha bbbbbbbb\nread 2026-02-02, sha aaaaaaaa\n")
@@ -83,20 +88,11 @@ class ReadCheck(unittest.TestCase):
                 self.assertEqual(run("check", r, self.f).returncode, 0)
 
     def test_stale_detected_via_git_history(self):
-        git = lambda *a: subprocess.run(["git", "-C", str(self.d), "-c", "user.name=t", "-c", "user.email=t@example.com", *a], check=True, capture_output=True)
-        git("init", "-q"); git("add", "rules.md"); git("commit", "-q", "-m", "v1")
-        self.f.write_text("rule two\n"); git("commit", "-qam", "v2")
+        self.git("init", "-q"); self.git("add", "rules.md"); self.git("commit", "-q", "-m", "v1")
+        self.f.write_text("rule two\n"); self.git("commit", "-qam", "v2")
         self.assertEqual(run("check", self.report(self.sha), self.f, "--history").returncode, 3)
         self.assertEqual(run("check", self.report(self.sha), self.f).returncode, 1)
         self.assertEqual(run("check", "--history", self.report(self.sha), self.f).returncode, 3)
-
-    def test_unknown_option_or_extra_argument_is_usage_error(self):
-        for args in (("check", self.report(self.sha), self.f, "--histroy"), ("check", self.report(self.sha), self.f, self.f), ("check", self.report(self.sha))):
-            with self.subTest(args=args):
-                r = run(*args)
-                self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
-                self.assertEqual(r.stdout, "")
-                self.assertEqual(len(r.stderr.splitlines()), 1, r.stderr)
 
     def test_unreadable_path_is_usage_error(self):
         nope = self.d / "nope.md"
@@ -128,55 +124,49 @@ class ReadCheck(unittest.TestCase):
         r = run("sha", "--missing", cwd=self.d)
         self.assertEqual((r.returncode, r.stdout, len(r.stderr.splitlines())), (2, "", 1), r.stderr)
 
-    def test_diagnostics_stay_on_one_line(self):
-        for args in (("sha", self.d / "a\nb"), ("check", self.report(self.sha), self.f, "--x\ny"), ("sha", self.f, "x\ny"), ()):
+    def test_usage_errors_exit_2_with_one_line_on_stderr(self):
+        check = ("check", self.report(self.sha))
+        for args in ((), ("unknown",), ("--help", "extra"), check, (*check, self.f, self.f), (*check, self.f, "--histroy"),
+                     ("sha", self.d / "a\nb"), (*check, self.f, "--x\ny"), ("sha", self.f, "x\ny")):
             with self.subTest(args=args):
                 r = run(*args)
-                self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+                self.assertEqual((r.returncode, r.stdout), (2, ""), r.stderr)
                 self.assertEqual(len(r.stderr.splitlines()), 1, r.stderr)
 
     def test_stale_detected_across_file_deletion(self):
-        git = lambda *a: subprocess.run(["git", "-C", str(self.d), "-c", "user.name=t", "-c", "user.email=t@example.com", *a], check=True, capture_output=True)
-        git("init", "-q"); git("add", "rules.md"); git("commit", "-q", "-m", "v1")
-        first_sha = self.sha
-        git("rm", "-q", "rules.md"); git("commit", "-q", "-m", "delete")
-        self.f.write_text("rule three\n"); git("add", "rules.md"); git("commit", "-q", "-m", "readd")
-        # first_sha lives in history, but the file was deleted in between;
-        # history_shas must skip the deletion revision and still find it.
-        self.assertEqual(run("check", self.report(first_sha), self.f, "--history").returncode, 3)
+        self.git("init", "-q"); self.git("add", "rules.md"); self.git("commit", "-q", "-m", "v1")
+        self.git("rm", "-q", "rules.md"); self.git("commit", "-q", "-m", "delete")
+        self.f.write_text("rule three\n"); self.git("add", "rules.md"); self.git("commit", "-q", "-m", "readd")
+        self.assertEqual(run("check", self.report(self.sha), self.f, "--history").returncode, 3)
 
     def test_history_stops_on_unreadable_revision(self):
-        git = lambda *a: subprocess.run(["git", "-C", str(self.d), "-c", "user.name=t", "-c", "user.email=t@example.com", *a], check=True, capture_output=True)
-        git("init", "-q"); git("add", "rules.md"); git("commit", "-q", "-m", "v1")
-        first_sha = self.sha
-        self.f.write_text("rule two\n"); git("add", "rules.md"); git("commit", "-q", "-m", "v2")
-        blob = git("rev-parse", "HEAD:rules.md").stdout.decode().strip()
-        self.f.write_text("rule three\n"); git("add", "rules.md"); git("commit", "-q", "-m", "v3")
+        self.git("init", "-q"); self.git("add", "rules.md"); self.git("commit", "-q", "-m", "v1")
+        self.f.write_text("rule two\n"); self.git("add", "rules.md"); self.git("commit", "-q", "-m", "v2")
+        blob = self.git("rev-parse", "HEAD:rules.md").stdout.strip()
+        self.f.write_text("rule three\n"); self.git("add", "rules.md"); self.git("commit", "-q", "-m", "v3")
         (self.d / ".git" / "objects" / blob[:2] / blob[2:]).unlink()
         # v2 still exists in its tree but cannot be read: that is not a deletion,
         # so the scan must stop instead of matching the older v1.
-        r = run("check", self.report(first_sha), self.f, "--history")
+        r = run("check", self.report(self.sha), self.f, "--history")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertTrue(r.stdout.startswith("WRONG:"), r.stdout)
         self.assertEqual(len(r.stderr.splitlines()), 1, r.stderr)
         self.assertIn("cannot tell stale from wrong", r.stderr)
 
     def test_history_ignores_revisions_where_path_was_a_directory(self):
-        git = lambda *a: subprocess.run(["git", "-C", str(self.d), "-c", "user.name=t", "-c", "user.email=t@example.com", *a], check=True, capture_output=True)
-        git("init", "-q"); self.f.unlink(); self.f.mkdir(); (self.f / "x").write_text("x\n")
-        git("add", "rules.md"); git("commit", "-q", "-m", "dir")
-        rev = git("rev-parse", "HEAD").stdout.decode().strip()
-        listing = git("show", f"{rev}:./rules.md").stdout   # what `git show` prints for a tree
-        git("rm", "-rq", "rules.md"); self.f.write_text("rule three\n"); git("add", "rules.md"); git("commit", "-q", "-m", "file")
+        self.git("init", "-q"); self.f.unlink(); self.f.mkdir(); (self.f / "x").write_text("x\n")
+        self.git("add", "rules.md"); self.git("commit", "-q", "-m", "dir")
+        rev = self.git("rev-parse", "HEAD").stdout.strip()
+        listing = self.git("show", f"{rev}:./rules.md").stdout.encode()   # what `git show` prints for a tree
+        self.git("rm", "-rq", "rules.md"); self.f.write_text("rule three\n"); self.git("add", "rules.md"); self.git("commit", "-q", "-m", "file")
         # a directory listing is not a version of the file, so citing its sha is WRONG, not STALE
         r = run("check", self.report(hashlib.sha1(listing).hexdigest()[:8]), self.f, "--history")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
 
     def test_stale_detected_in_an_accented_folder_without_a_utf8_locale(self):
-        git = lambda *a: subprocess.run(["git", "-C", str(self.d), "-c", "user.name=t", "-c", "user.email=t@example.com", *a], check=True, capture_output=True)
         f = self.d / "\u00cdndice" / "reglas \u00f1.md"; f.parent.mkdir(); f.write_text("rule one\n")
-        git("init", "-q"); git("add", "."); git("commit", "-q", "-m", "v1")
-        f.write_text("rule two\n"); git("commit", "-qam", "v2")
+        self.git("init", "-q"); self.git("add", "."); self.git("commit", "-q", "-m", "v1")
+        f.write_text("rule two\n"); self.git("commit", "-qam", "v2")
         for name in ("C", "en_US.US-ASCII", "en_US.ISO8859-1"):   # Linux fails with the first, macOS with the second
             with self.subTest(locale=name):
                 env = {**os.environ, "LC_ALL": name, "PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0"}
@@ -184,26 +174,24 @@ class ReadCheck(unittest.TestCase):
                 self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
 
     def test_stale_detected_when_checkout_converts_line_endings(self):
-        git = lambda *a: subprocess.run(["git", "-C", str(self.d), "-c", "user.name=t", "-c", "user.email=t@example.com", *a], check=True, capture_output=True)
-        git("init", "-q"); (self.d / ".gitattributes").write_text("*.md text eol=crlf\n")
+        self.git("init", "-q"); (self.d / ".gitattributes").write_text("*.md text eol=crlf\n")
         sub = self.d / "docs"; sub.mkdir(); f = sub / "rules.md"
-        f.write_bytes(b"rule one\r\n"); git("add", "."); git("commit", "-q", "-m", "v1")
+        f.write_bytes(b"rule one\r\n"); self.git("add", "."); self.git("commit", "-q", "-m", "v1")
         old = hashlib.sha1(f.read_bytes()).hexdigest()[:8]   # what the author saw on disk
         lf = hashlib.sha1(b"rule one\n").hexdigest()[:8]     # what git stores
-        f.write_bytes(b"rule two\r\n"); git("commit", "-qam", "v2")
+        f.write_bytes(b"rule two\r\n"); self.git("commit", "-qam", "v2")
         for sha in (old, lf):
             r = run("check", self.report(sha), f, "--history")
             self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
 
     def test_stale_detected_for_version_dropped_by_a_merge(self):
-        git = lambda *a: subprocess.run(["git", "-C", str(self.d), "-c", "user.name=t", "-c", "user.email=t@example.com", *a], check=True, capture_output=True)
-        git("init", "-q"); git("add", "rules.md"); git("commit", "-q", "-m", "v1")
-        git("checkout", "-q", "-b", "side")
-        self.f.write_text("rule from side\n"); git("commit", "-qam", "side")
+        self.git("init", "-q"); self.git("add", "rules.md"); self.git("commit", "-q", "-m", "v1")
+        self.git("checkout", "-q", "-b", "side")
+        self.f.write_text("rule from side\n"); self.git("commit", "-qam", "side")
         side = hashlib.sha1(self.f.read_bytes()).hexdigest()[:8]
-        git("checkout", "-q", "-")
-        self.f.write_text("rule two\n"); git("commit", "-qam", "v2")
-        git("merge", "-q", "-s", "ours", "-m", "merge", "side")   # conflict settled in favour of this branch
+        self.git("checkout", "-q", "-")
+        self.f.write_text("rule two\n"); self.git("commit", "-qam", "v2")
+        self.git("merge", "-q", "-s", "ours", "-m", "merge", "side")   # conflict settled in favour of this branch
         r = run("check", self.report(side), self.f, "--history")
         self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
 
@@ -212,16 +200,15 @@ class ReadCheck(unittest.TestCase):
         self.assertEqual(run("check", r, self.f).returncode, 0)   # any date, and one current sha among others is enough
 
     def test_history_limits_stated_in_the_readme(self):
-        git = lambda *a: subprocess.run(["git", "-C", str(self.d), "-c", "user.name=t", "-c", "user.email=t@example.com", *a], check=True, capture_output=True)
-        git("init", "-q"); git("add", "rules.md"); git("commit", "-q", "-m", "v1")
-        git("checkout", "-q", "-b", "side"); self.f.write_text("side rule\n"); git("commit", "-qam", "side")
+        self.git("init", "-q"); self.git("add", "rules.md"); self.git("commit", "-q", "-m", "v1")
+        self.git("checkout", "-q", "-b", "side"); self.f.write_text("side rule\n"); self.git("commit", "-qam", "side")
         side = run("sha", self.f).stdout.strip()
-        git("checkout", "-q", "-"); self.f.write_text("rule two\n"); git("commit", "-qam", "v2")
+        self.git("checkout", "-q", "-"); self.f.write_text("rule two\n"); self.git("commit", "-qam", "v2")
         self.assertEqual(run("check", self.report(self.sha), self.f, "--history").returncode, 3)
         self.assertEqual(run("check", self.report(side), self.f, "--history").returncode, 1)   # unmerged branch
-        git("clone", "-q", "--depth", "1", self.d.as_uri(), str(self.d / "shallow"))
+        self.git("clone", "-q", "--depth", "1", self.d.as_uri(), str(self.d / "shallow"))
         self.assertEqual(run("check", self.report(self.sha), self.d / "shallow" / "rules.md", "--history").returncode, 1)
-        git("mv", "rules.md", "renamed.md"); git("commit", "-q", "-m", "rename")
+        self.git("mv", "rules.md", "renamed.md"); self.git("commit", "-q", "-m", "rename")
         self.assertEqual(run("check", self.report(self.sha), self.d / "renamed.md", "--history").returncode, 1)
 
     def test_content_not_printed(self):
