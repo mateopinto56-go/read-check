@@ -14,6 +14,16 @@ El sha corto es un **marcador de vigencia, no una prueba de integridad**. Indica
 
 El informe también puede citar un prefijo más largo del mismo SHA-1, hasta los 40 caracteres que imprime `shasum ARCHIVO`; se compara como prefijo, así que un valor más largo se comprueba en cada carácter que da.
 
+## Pruébalo con una sola orden
+
+```sh
+uv run -q --script https://raw.githubusercontent.com/mateopinto56-go/read-check/v0.2.0/bin/read-check check report.md RULES.md
+```
+
+`RULES.md` y `report.md` son archivos tuyos. En la grabación, `report.md` tiene la línea `read 2026-12-01, sha 6f9cc218`. La primera comprobación sale con 0; tras añadir una línea a `RULES.md`, la misma comprobación sale con 1. Necesitas [uv](https://docs.astral.sh/uv/); no hay que clonar nada.
+
+![Terminal: read-check acepta un informe, RULES.md cambia y la misma comprobación dice WRONG, salida 1](docs/demo.gif)
+
 ## Instalación
 
 ```sh

@@ -14,6 +14,16 @@ The short sha is a **freshness marker, not an integrity proof**. It tells you th
 
 A report may also cite a longer prefix of the same SHA-1, up to the full 40 characters that `shasum FILE` prints; it is matched as a prefix, so a longer value is checked on every character it gives.
 
+## Try it with one command
+
+```sh
+uv run -q --script https://raw.githubusercontent.com/mateopinto56-go/read-check/v0.2.0/bin/read-check check report.md RULES.md
+```
+
+`RULES.md` and `report.md` are your own files. In the recording, `report.md` has the line `read 2026-12-01, sha 6f9cc218`. The first check exits with 0; after one line is added to `RULES.md`, the same check exits with 1. You need [uv](https://docs.astral.sh/uv/); there is nothing to clone.
+
+![Terminal: read-check accepts a report, RULES.md changes, and the same check says WRONG, exit 1](docs/demo.gif)
+
 ## Install
 
 ```sh
