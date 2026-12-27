@@ -1,22 +1,10 @@
-import hashlib, os, subprocess, tempfile, unittest
-from pathlib import Path
-from test_read_check import BIN, run
+import os, unittest
+from test_read_check import GitRepo, run
 
 
-class HistoryNotAvailable(unittest.TestCase):
-    def setUp(self):
-        self.d = Path(tempfile.mkdtemp()).resolve(); self.repo = self.d / "repo"; (self.repo / "docs").mkdir(parents=True)
-        self.f = self.repo / "docs" / "rules.md"; self.f.write_text("one\n")
-        self.report = self.d / "report.md"
-        self.report.write_text("read 2026-02-01, sha %s\n" % hashlib.sha1(b"one\n").hexdigest()[:8])
-        self.git("init", "-q"); self.git("add", "."); self.git("commit", "-q", "-m", "v1")
-        self.f.write_text("two\n"); self.git("commit", "-qam", "v2")
-
-    def git(self, *a, cwd=None):
-        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *a], cwd=cwd or self.repo, check=True, capture_output=True, text=True, timeout=20)
-
+class HistoryNotAvailable(GitRepo):
     def check(self, f, env=None):
-        r = subprocess.run(["python3", str(BIN), "check", str(self.report), str(f), "--history"], capture_output=True, text=True, env={**os.environ, **(env or {})}, timeout=20)
+        r = run("check", self.report, f, "--history", env={**os.environ, **(env or {})})
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertEqual(len(r.stderr.splitlines()), 1, "WRONG was reported without saying that the history was not searched")
         self.assertIn("cannot tell stale from wrong", r.stderr)

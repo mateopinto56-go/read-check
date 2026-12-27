@@ -24,9 +24,6 @@ LINE = re.compile(rf"(?:(?<![a-z])(?<![a-z]_)|(?:{ESCAPE})_?)read\s+(\d{{4}}-\d{
 def sha_full(data: bytes) -> str:
     return hashlib.sha1(data).hexdigest()
 
-def sha8(data: bytes) -> str:
-    return sha_full(data)[:8]
-
 def cites(found, full: str) -> bool:
     """A cited sha of 8 to 40 hex chars matches if it is a prefix of the full SHA-1 (so `shasum` output works too)."""
     return any(full.startswith(s) for s in found)
@@ -99,7 +96,7 @@ def found_in_history(found, path: Path) -> bool:
 
 def main(argv):
     if argv[:1] == ["sha"] and ((len(argv) == 2 and (not argv[1].startswith("-") or Path(argv[1]).is_file())) or (len(argv) == 3 and argv[1] == "--")):
-        print(sha8(read(Path(argv[-1])))); return 0
+        print(sha_full(read(Path(argv[-1])))[:8]); return 0
     if argv and argv[0] == "check":
         args = argv[1:]
         end = args.index("--") if "--" in args else len(args)   # after -- every argument is a path
@@ -117,7 +114,7 @@ def main(argv):
             if bad_dates:
                 print(f"MISSING: 'read' line has an impossible date {bad_dates[0]}"); return 1
             print("MISSING: no 'read <date>, sha <8>' line in report"); return 1
-        current, full = sha8(data), sha_full(data)
+        full = sha_full(data); current = full[:8]
         if cites(found, full):
             print(f"OK: report cites current sha {current}"); return 0
         if "--history" in opts and found_in_history(found, target.resolve()):
