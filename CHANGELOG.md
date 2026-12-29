@@ -2,7 +2,7 @@
 
 What changed in each release, newest first. Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## [v0.3.0](https://github.com/mateopinto56-go/read-check/releases/tag/v0.3.0) - 2026-12-30
 
 - New: [`cite-lines`](tools/cite-lines/README.md) checks that a citation such as `` `app.py`, line 36 (`code`) `` points at a line that has that code.
 
