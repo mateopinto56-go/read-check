@@ -2,6 +2,8 @@ import hashlib, json, os, subprocess, tempfile, unittest
 from pathlib import Path
 
 BIN = Path(__file__).resolve().parent.parent / "bin" / "read-check"
+for k in [k for k in os.environ if k.startswith("GIT_")]:
+    del os.environ[k]  # inside a git hook, the git commands of the tests would write to the repository of the hook
 
 def run(*a, **options):
     return subprocess.run(["python3", str(BIN), *map(str, a)], capture_output=True, text=True, timeout=20, **options)
