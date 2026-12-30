@@ -20,9 +20,9 @@ A report may also cite a longer prefix of the same SHA-1, up to the full 40 char
 uv run -q --script https://raw.githubusercontent.com/mateopinto56-go/read-check/v0.3.0/bin/read-check check report.md RULES.md
 ```
 
-`RULES.md` and `report.md` are your own files. In the recording, `report.md` has the line `read 2026-12-29, sha c104765d`. The first check exits with 0; after one line is added to `RULES.md`, the same check exits with 1. You need [uv](https://docs.astral.sh/uv/); there is nothing to clone.
+`RULES.md` and `report.md` are your own files. In the recording, `report.md` has the line `read 2026-12-29, sha b50a46e2`. The first check exits with 0; after one line is added to `RULES.md`, the same check exits with 1. You need [uv](https://docs.astral.sh/uv/); there is nothing to clone.
 
-![Terminal: read-check accepts a report, RULES.md changes, and the same check says WRONG, exit 1](docs/demo.gif)
+![Terminal: read-check accepts a report, RULES.md changes, and the same check says WRONG](docs/demo.gif)
 
 ## Install
 
