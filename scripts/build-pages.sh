@@ -12,6 +12,7 @@ mkdir _site
 pandoc README.md --from=gfm-raw_html --to=html5 --standalone \
   --lua-filter=scripts/pages-links.lua --template=scripts/pages.html --metadata pagetitle="read-check: does a report cite the current file?" \
   --metadata canonical="https://mateopinto56-go.github.io/${source_url##*/}/" --metadata description="Check that a report cites the current version of a file, by its SHA-1, so stale reads get caught." \
+  --metadata image="$(curl -fsSL --max-time 20 "$source_url" | sed -n 's/.*<meta property="og:image" content="\([^"]*\)".*/\1/p' | head -1)" \
   --output=_site/index.html
 # No active tags in the output.
 if grep -Eiq '<(script|iframe|object|embed)|<[a-z][^>]* on[a-z]+=' _site/index.html; then echo 'Active HTML in the output'; exit 1; fi
