@@ -4,6 +4,7 @@ import importlib.util
 import io
 import contextlib
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -309,6 +310,11 @@ class CiteLinesTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("doc.md:1: src/calc.py: skipped", out)
         self.assertIn("citations=1 ok=1 wrong=0 skipped=1", out)
+
+    def test_the_report_follows_the_order_of_the_document(self):
+        code, out = self.run_on("`src/calc.py`, line 2 (`total = a + b` on line 2).\n" + "\n" * 7 +
+                                "`src/calc.py`, line 1 (`nope`).\n\n`src/calc.py`, line 1 (`nope`).\n`src/calc.py`, line 2 (`total = a + b` on line 2).\n")
+        self.assertEqual(re.findall(r"doc\.md:(\d+):", out), ["1", "9", "11", "12"])
 
     def test_root_itself_is_not_a_file(self):
         code, out = self.run_on("`.`, line 1 (`x`)\n")
