@@ -83,6 +83,19 @@ class History(GitRepo):
                     r = run("check", self.report, folder / typed, "--history")
                     self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
 
+    def test_stale_is_found_when_git_has_the_other_form_of_an_accent_of_the_folder(self):
+        one, two = (unicodedata.normalize(form, "\u00cdndice") for form in ("NFC", "NFD"))
+        for setting in ("true", "false"):
+            with self.subTest(setting=setting):
+                self.git("config", "core.precomposeunicode", setting)   # with "true", macOS stores the form that is not on disk
+                folder = self.repo / setting / two; folder.mkdir(parents=True)
+                if not (self.repo / setting / one).exists():
+                    self.skipTest("on this disk they are two names")
+                f = folder / "rules.md"; f.write_text("one\n"); self.git("add", "."); self.git("commit", "-qm", "v1")
+                f.write_text("two\n"); self.git("commit", "-qam", "v2"); self.git("config", "core.precomposeunicode", "true")
+                r = run("check", self.report, f, "--history")
+                self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
+
     @staticmethod
     def same_file(folder, a, b):
         (folder / a).write_text(""); return (folder / b).exists()

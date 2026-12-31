@@ -93,9 +93,10 @@ def found_in_history(found, path: Path):
     failed, incomplete, searched = [], [], False
     disk = as_on_disk(path)
     names = dict.fromkeys((path, disk, disk.with_name(unicodedata.normalize("NFC", disk.name))))   # git may store any of the three
-    for env, name in ((env, name) for env in environments() for name in names):
-        # precomposeunicode, on by default on macOS, would change the accents of the name before looking for it
-        git = lambda *a: subprocess.run(["git", "-c", "core.precomposeunicode=false", "-C", str(name.parent), "--literal-pathspecs", *a], env=env, capture_output=True, check=True).stdout
+    # On macOS git changes the accents of names to one form before it looks for them, but it may have stored the other: ask it both ways
+    accents = [[]] if str(path).isascii() else [[], ["-c", "core.precomposeunicode=false"]]
+    for env, name, option in ((env, name, option) for env in environments() for name in names for option in accents):
+        git = lambda *a: subprocess.run(["git", *option, "-C", str(name.parent), "--literal-pathspecs", *a], env=env, capture_output=True, check=True).stdout
         try:
             revs = git("log", "--full-history", "--format=%H", "--", name.name).decode().split()
         except (subprocess.CalledProcessError, OSError) as e:   # not a repository, not the owner, git not installed

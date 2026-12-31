@@ -15,7 +15,7 @@ What changed in each release, newest first. Versions follow [Semantic Versioning
 ### What was wrong
 
 - When nobody read the output (for example `| true`), the exit code could change to 120. Now it is always the answer of the check.
-- With `--history`, on macOS, an older version could be reported as WRONG instead of STALE when Git had an accent of the file name stored in another way: `ñ` can be one character or two.
+- With `--history`, on macOS, an older version could be reported as WRONG instead of STALE when Git had an accent of the name of the file or its folder stored in another way: `ñ` can be one character or two.
 - A report saved as UTF-16, as some Windows programs do, was reported as MISSING.
 
 ### What you need to do
