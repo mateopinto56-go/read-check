@@ -156,7 +156,8 @@ def main(argv=None):
                 report.append((n, "%s:%d: %s, %s: %s" % (f, n, path, span(first, last), why)))
         for _, msg in sorted(report, key=lambda r: r[0]):
             print(msg)
-    print("citations=%d ok=%d wrong=%d skipped=%d" % (total, total - bad, bad, skip))
+    none = "" if total or skip else " (none found: a citation looks like `path`, line N (`code`))"
+    print("citations=%d ok=%d wrong=%d skipped=%d%s" % (total, total - bad, bad, skip, none))
     return 1 if bad else 0
 
 

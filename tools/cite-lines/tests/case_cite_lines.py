@@ -41,6 +41,12 @@ class CiteLinesTest(unittest.TestCase):
             code = cl.main(["--root", str(self.root), str(md)])
         return code, out.getvalue()
 
+    def test_a_file_without_citations_shows_how_one_looks(self):
+        code, out = self.run_on("See `src/calc.py:2`, which has the total.\n")
+        self.assertEqual((code, out), (0, "citations=0 ok=0 wrong=0 skipped=0 (none found: a citation looks like `path`, line N (`code`))\n"))
+        for text in ("See `src/calc.py`, line 2 (`total = a + b`).\n", "See `src/calc.py`, line 2 here.\n"):
+            self.assertNotIn("none found", self.run_on(text)[1])
+
     def test_correct_citation_passes(self):
         code, out = self.run_on("See `src/calc.py`, line 2 (`total = a + b`).\n")
         self.assertEqual(code, 0)
