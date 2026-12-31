@@ -28,7 +28,7 @@ class HistoryNotAvailable(GitRepo):
 
     def test_the_reason_is_what_git_said(self):
         f = self.d / "loose.md"; f.write_text("two\n")
-        self.assertIn("not a git repository", run("check", self.report, f, "--history").stderr)
+        self.assertIn("not a git repository", run("check", self.report, f, "--history", env={**os.environ, "LC_ALL": "C"}).stderr)
 
     def test_one_warning_when_the_history_is_searched_twice(self):
         """In a git hook, GIT_DIR names a repository: it is asked first, and then the one that holds the file."""
