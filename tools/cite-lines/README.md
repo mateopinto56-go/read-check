@@ -57,7 +57,7 @@ Exit codes: `0` every citation is correct, `1` at least one is wrong (including 
 - Line numbers longer than 9 digits are not read as citations; they are listed as skipped.
 - Files are read as UTF-8; bytes that are not valid UTF-8 are replaced, not reported.
 - File names follow the system locale. On Linux with `LC_ALL=C` (and Python's UTF-8 mode off), a cited file whose name is not ASCII is reported as `cannot read file` even if it exists.
-- If the output is closed early (for example `cite-lines notes.md | head -1`), it exits with 2: the report is incomplete.
+- If the output is closed before it finishes writing (a very long report sent to `head -1`), it exits with 2: the report is incomplete.
 - A citation must be on one Markdown line, use lowercase `line` or `lines`, and have the comma right after the closing backtick of the path. A citation split across two lines, written `Line 3`, with the path in bold (`` **`a.py`**, line 3 ``) or without the comma is neither checked nor listed as skipped.
 - Lines are counted on `\n` only, as editors, git and `wc -l` do. A form feed or U+2028 inside a line does not start a new one.
 - The second comparison does not know about strings: in `s = "a # b"` the `# b"` is removed like a comment, so a citation that skips it can pass.
