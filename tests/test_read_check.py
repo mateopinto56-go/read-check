@@ -43,7 +43,15 @@ class ReadCheck(GitRepo):
         self.assertEqual(run("sha", self.f).stdout.strip(), self.sha)
 
     def test_ok(self):
-        self.assertEqual(run("check", self.report(self.sha), self.f).returncode, 0)
+        out = run("check", self.report(self.sha), self.f)
+        self.assertEqual((out.returncode, out.stdout), (0, f"OK: report cites current sha {self.sha}\n"))
+
+    def test_a_wrong_number_of_files_is_a_usage_error(self):
+        for args, says in ((("sha", self.f, self.f), "usage"), (("sha", self.f, self.f, self.f), "usage"), (("check", self.f), "exactly REPORT and FILE"),
+                           (("check", "--histroy", self.report(self.sha), self.f), "unknown option '--histroy'")):
+            with self.subTest(args=args):
+                out = run(*args)
+                self.assertEqual((out.returncode, out.stdout), (2, "")); self.assertIn(says, out.stderr)
 
     def test_wrong_names_every_cited_sha(self):
         r = self.d / "two.md"; r.write_text("read 2026-01-01, sha aaaaaaaa\nread 2026-02-01, sha bbbbbbbb\nread 2026-02-02, sha aaaaaaaa\n")

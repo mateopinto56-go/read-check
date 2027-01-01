@@ -3,23 +3,37 @@
 
 A report must contain a line like:   read 2026-01-31, sha 1a2b3c4d
 where the sha is the first 8 hex chars of the SHA-1 of the whole file (same as `shasum FILE`).
-Longer prefixes, up to the full 40 chars that `shasum FILE` prints, are accepted too.
+Longer prefixes, up to the full 40 chars that `shasum FILE` prints, are accepted too. Between its four parts there may be
+spaces, commas, colons, "(" and the Markdown marks * _ `, and "sha1" or "SHA-1" are read as "sha".
 
   read-check sha FILE                      print the 8-char sha of FILE
   read-check check REPORT FILE [--history] exit 0 if the report cites the current sha
-                                           (--history also looks for older committed versions of FILE at the same path; a match is reported as STALE, exit 3)
+                                           (--history also looks for older committed versions of FILE at the same path; a match is reported as STALE, with a commit that has it, exit 3)
                                            (after -- every argument is a path: check -- -report.md FILE)
 Exit codes: 0 current, 3 stale (found in history only), 1 missing or wrong, 2 usage error or a file that cannot be read.
 The content of FILE is never printed.
 """
-import datetime, hashlib, os, re, subprocess, sys
+import datetime, hashlib, os, re, subprocess, sys, unicodedata
 from pathlib import Path
 
 # "bread" and "last_read" are other words. A Markdown "_" before "read" is not part of it, and neither is an escape whose
 # last letter touches it: \u201cread in JSON, \x1b[1mread or ^[[1mread in terminal output, \fBread in a man page, %0Aread
 ESCAPE = (r"\\u[0-9a-f]{4}|\\U[0-9a-f]{8}|\\x[0-9a-f]{2}|[%=][0-9a-f]{2}|\\f(?:[a-z]|\([a-z]{2})|\\[a-z]"
           r"|\[(?:[0-9;:?]+[a-z]|[mk])|(?:\x1b|\\x1b|\\u001b|\\033|\\e|\^\[)\([a-z]")
-LINE = re.compile(rf"(?:(?<![a-z])(?<![a-z]_)|(?:{ESCAPE})_?)read\s+(\d{{4}}-\d{{2}}-\d{{2}})\s*,\s*sha\s+([0-9a-f]{{8,40}})\b", re.I)
+GAP = r"[\s,:(*_`]+"
+LINE = re.compile(rf"(?:(?<![a-z])(?<![a-z]_)|(?:{ESCAPE})_?)read{GAP}([0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}){GAP}sha(?:-?1)?{GAP}([0-9a-f]{{8,40}})(?!_*[^\W_])", re.I)
+READ, SHA = re.compile(r"(?<![a-z])read(?![a-z])", re.I), re.compile(r"\bsha(?![a-z])", re.I)
+
+def say(line, stream=None):
+    """Print one line. If nobody reads the output any more (`| head -1`), go on: the exit code is still the answer."""
+    stream = stream or sys.stdout
+    try:
+        print(line, file=stream, flush=True)
+    except BrokenPipeError:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), stream.fileno())
+
+def text_of(data: bytes) -> str:
+    return data.decode("utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8", errors="replace")
 
 def sha_full(data: bytes) -> str:
     return hashlib.sha1(data).hexdigest()
@@ -28,6 +42,16 @@ def cites(found, full: str) -> bool:
     """A cited sha of 8 to 40 hex chars matches if it is a prefix of the full SHA-1 (so `shasum` output works too)."""
     return any(full.startswith(s) for s in found)
 
+def why_missing(text: str, report: bytes, target: bytes) -> str:
+    """What to look at when the report has no citation. It gives a line number, never the text of the line."""
+    if cites([sha.lower() for _, sha in LINE.findall(text_of(target))], sha_full(report)):
+        return "the two files look swapped: the report goes first"
+    for n, line in enumerate(text.split("\n"), 1):
+        read_word = READ.search(line)
+        if read_word and SHA.search(line, read_word.end()):
+            return f"line {n} is close, but it has to be like: read 2026-02-01, sha and 8 to 40 characters of it"
+    return "`read-check sha FILE` prints the sha to write"
+
 def valid_date(text: str) -> bool:
     try:
         datetime.date.fromisoformat(text); return True
@@ -35,12 +59,13 @@ def valid_date(text: str) -> bool:
         return False
 
 def as_on_disk(path: Path) -> Path:
-    """macOS opens RULES.md as rules.md, but git only knows the name as it is stored."""
+    """macOS opens RULES.md as rules.md, and an accent written in either of its two forms, but git only knows the name as it is stored."""
+    same = lambda name: unicodedata.normalize("NFC", name).casefold()
     try:
         names = os.listdir(path.parent)
         if path.name not in names:
             for n in names:
-                if n.casefold() == path.name.casefold() and os.path.samefile(path.parent / n, path):
+                if same(n) == same(path.name) and os.path.samefile(path.parent / n, path):
                     return path.with_name(n)
     except OSError:
         pass
@@ -51,7 +76,7 @@ def read(path: Path) -> bytes:
     try:
         return path.read_bytes()
     except OSError as e:
-        print(f"read-check: cannot read {str(path)!r}: {e.strerror or repr(e)}", file=sys.stderr); sys.exit(2)
+        say(f"read-check: cannot read {str(path)!r}: {e.strerror or repr(e)}", sys.stderr); sys.exit(2)
 
 def environments():
     """The one received, then one without GIT_DIR and the like: in a git hook they name the repository of the hook."""
@@ -63,11 +88,15 @@ def reason(e) -> str:
     """The first line of what git said, or the error of not being able to run it."""
     return ((getattr(e, "stderr", None) or b"").decode(errors="replace").strip() or str(e)).splitlines()[0]
 
-def found_in_history(found, path: Path) -> bool:
+def found_in_history(found, path: Path):
+    """A commit that has a cited version of the file, or None."""
     failed, incomplete, searched = [], [], False
-    names = dict.fromkeys((path, as_on_disk(path)))   # as typed, then as it is on disk: git may store either
-    for env, name in ((env, name) for env in environments() for name in names):
-        git = lambda *a: subprocess.run(["git", "-C", str(name.parent), "--literal-pathspecs", *a], env=env, capture_output=True, check=True).stdout
+    disk = as_on_disk(path)
+    names = dict.fromkeys((path, disk, disk.with_name(unicodedata.normalize("NFC", disk.name))))   # git may store any of the three
+    # On macOS git changes the accents of names to one form before it looks for them, but it may have stored the other: ask it both ways
+    accents = [[]] if str(path).isascii() else [[], ["-c", "core.precomposeunicode=false"]]
+    for env, name, option in ((env, name, option) for env in environments() for name in names for option in accents):
+        git = lambda *a: subprocess.run(["git", *option, "-C", str(name.parent), "--literal-pathspecs", *a], env=env, capture_output=True, check=True).stdout
         try:
             revs = git("log", "--full-history", "--format=%H", "--", name.name).decode().split()
         except (subprocess.CalledProcessError, OSError) as e:   # not a repository, not the owner, git not installed
@@ -81,22 +110,24 @@ def found_in_history(found, path: Path) -> bool:
                     continue   # deleted in this revision, or not a file here: keep looking further back
                 obj = entry[2].decode()
                 if cites(found, sha_full(git("cat-file", "blob", obj))):   # an unreadable blob stops the scan
-                    return True
+                    return r
                 # eol attributes and filters make the file on disk differ from the stored blob: match that form too
                 done = subprocess.run(["git", "-C", str(name.parent), "cat-file", "--filters", f"--path={prefix}{name.name}", obj], env=env, capture_output=True)
                 if done.returncode == 0 and cites(found, sha_full(done.stdout)):
-                    return True
+                    return r
             if git("rev-parse", "--is-shallow-repository").strip() == b"true":
                 incomplete.append("this is a shallow clone, older versions are missing")
         except (subprocess.CalledProcessError, OSError) as e:   # a damaged object, or a partial clone that cannot fetch
             incomplete.append(reason(e))
     for why in (incomplete or ([] if searched else failed))[:1]:
-        print(f"read-check: --history: cannot tell stale from wrong for {path.name!r}: {why}", file=sys.stderr)
-    return False
+        say(f"read-check: --history: cannot tell stale from wrong for {path.name!r}: {why}", sys.stderr)
+    return None
 
 def main(argv):
     if argv[:1] == ["sha"] and ((len(argv) == 2 and (not argv[1].startswith("-") or Path(argv[1]).is_file())) or (len(argv) == 3 and argv[1] == "--")):
-        print(sha_full(read(Path(argv[-1])))[:8]); return 0
+        say(sha_full(read(Path(argv[-1])))[:8]); return 0
+    if argv[-1:] in (["-h"], ["--help"]) and argv[:-1] in ([], ["sha"], ["check"]):
+        say(__doc__); return 0
     if argv and argv[0] == "check":
         args = argv[1:]
         end = args.index("--") if "--" in args else len(args)   # after -- every argument is a path
@@ -104,27 +135,28 @@ def main(argv):
         paths = [a for a in args[:end] if a not in opts] + args[end + 1:]
         unknown = [o for o in opts if o != "--history"]
         if unknown or len(paths) != 2:
-            print(f"read-check: unknown option {unknown[0]!r}" if unknown else "read-check: check needs exactly REPORT and FILE", file=sys.stderr); return 2
+            say(f"read-check: unknown option {unknown[0]!r}, the only one is --history" if unknown else
+                "read-check: check needs exactly REPORT and FILE: read-check check report.md RULES.md (see --help)", sys.stderr); return 2
         report, target = Path(paths[0]), Path(paths[1])
-        lines = LINE.findall(read(report).decode(errors="replace"))
+        report_data = read(report); text = text_of(report_data)
+        lines = LINE.findall(text)
         found = [sha.lower() for date, sha in lines if valid_date(date)]
         bad_dates = [date for date, _ in lines if not valid_date(date)]
         data = read(target)
         if not found:
             if bad_dates:
-                print(f"MISSING: 'read' line has an impossible date {bad_dates[0]}"); return 1
-            print("MISSING: no 'read <date>, sha <8>' line in report"); return 1
+                say(f"MISSING: 'read' line has an impossible date {bad_dates[0]}"); return 1
+            say(f"MISSING: no 'read <date>, sha <8>' line in report; {why_missing(text, report_data, data)}"); return 1
         full = sha_full(data); current = full[:8]
         if cites(found, full):
-            print(f"OK: report cites current sha {current}"); return 0
-        if "--history" in opts and found_in_history(found, target.resolve()):
-            print(f"STALE: report cites an older version; current is {current}"); return 3
+            say(f"OK: report cites current sha {current}"); return 0
+        commit = found_in_history(found, target.resolve()) if "--history" in opts else None
+        if commit:
+            say(f"STALE: report cites an older version; current is {current}, the cited one is in commit {commit[:12]}"); return 3
         shas = list(dict.fromkeys(found))  # distinct, in order
         sep = "; " if len(shas) > 1 else ", "
-        print(f"WRONG: report cites {', '.join(shas)}{sep}current is {current}"); return 1
-    if argv in (["-h"], ["--help"]):
-        print(__doc__); return 0
-    print("read-check: usage: read-check sha FILE | read-check check REPORT FILE [--history] (see --help)", file=sys.stderr)
+        say(f"WRONG: report cites {', '.join(shas)}{sep}current is {current}"); return 1
+    say("read-check: usage: read-check sha FILE | read-check check REPORT FILE [--history] (see --help)", sys.stderr)
     return 2
 
 if __name__ == "__main__":

@@ -2,6 +2,28 @@
 
 What changed in each release, newest first. Versions follow [Semantic Versioning](https://semver.org).
 
+## [v0.4.0](https://github.com/mateopinto56-go/read-check/releases/tag/v0.4.0) - 2027-01-01
+
+### What is new
+
+- The line of the report can carry Markdown. Before, ``read 2026-02-01, sha `1a2b3c4d` ``, `**read** 2026-02-01, sha 1a2b3c4d` or a whole line between underscores was reported as MISSING. The parts of the line can also have colons or an opening parenthesis between them, and `sha1` or `SHA-1` in place of `sha`. The comma is no longer needed.
+- MISSING says what to look at: the number of a line that comes close (for example, one with a sha of 7 characters), that the two files look swapped, or how to get the sha.
+- STALE names a commit that has the version the report cites, so `git diff` can show what the report missed.
+- `check --help` and `sha --help` print the help and exit with 0.
+- After an unknown option, `check` names the only one there is. With a file missing or one too many, it shows an example.
+- `cite-lines` says how a citation looks when it finds none.
+
+### What was wrong
+
+- When nobody read the output (for example `| true`), the exit code could change to 120. Now it is always the answer of the check.
+- With `--history`, on macOS, an older version could be reported as WRONG instead of STALE when Git had an accent of the name of the file or its folder stored in another way: `ñ` can be one character or two.
+- A report saved as UTF-16, as some Windows programs do, was reported as MISSING.
+
+### What you need to do
+
+- Nothing, if a script looks at the exit code. A line that was not read before can now give 0 or 3 where it gave 1.
+- If a script compares the whole line of MISSING or STALE, or the summary of `cite-lines` with no citations, look only at its start: there is more text after it.
+
 ## [v0.3.0](https://github.com/mateopinto56-go/read-check/releases/tag/v0.3.0) - 2026-12-30
 
 - New: [`cite-lines`](tools/cite-lines/README.md) checks that a citation such as `` `app.py`, line 36 (`code`) `` points at a line that has that code.

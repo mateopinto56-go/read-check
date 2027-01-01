@@ -52,7 +52,8 @@ Exit codes: `0` every citation is correct, `1` at least one is wrong (including 
 - It checks that the citation points where it says, not that the claim around it is true.
 - It reads the working tree, not a specific commit. Run it on the commit the text refers to.
 - Paths with spaces are not recognised.
-- Matching is by substring: `x = 1` passes on `max_x = 10`. With no citations it exits 0.
+- Matching is by substring: `x = 1` passes on `max_x = 10`.
+- With no citations it exits 0, and the summary ends with `none found` and how a citation looks. The form `` `src/app.py:36` `` is not read.
 - Citations inside fenced code blocks are checked too. The example at the top of this README is one, so `cite-lines README.md` in this folder reports it.
 - Line numbers longer than 9 digits are not read as citations; they are listed as skipped.
 - Files are read as UTF-8; bytes that are not valid UTF-8 are replaced, not reported.

@@ -8,36 +8,47 @@ El informe debe contener una línea como `read 2026-02-01, sha 1a2b3c4d`. `read-
 
 No demuestra que alguien leyera el archivo ni compara la fecha con nada. Nunca imprime el contenido del archivo.
 
-## Pruébalo con una sola orden
+## Pruébalo
 
-```sh
-uv run -q --script https://raw.githubusercontent.com/mateopinto56-go/read-check/v0.3.0/bin/read-check check report.md RULES.md
-```
-
-`RULES.md` y `report.md` son archivos tuyos. En la grabación, `report.md` tiene la línea `read 2026-12-29, sha b50a46e2`. La primera comprobación sale con 0; tras añadir una línea a `RULES.md`, la misma comprobación sale con 1. Necesitas [uv](https://docs.astral.sh/uv/); no hay que clonar nada.
-
-![Terminal: read-check acepta un informe, RULES.md cambia y la misma comprobación dice WRONG](docs/demo.gif)
-
-## Instalación
+Pega esto. Crea dos archivos pequeños en la carpeta que clona, los comprueba, cambia las reglas y vuelve a comprobar:
 
 ```sh
 git clone https://github.com/mateopinto56-go/read-check.git && cd read-check
+echo "Wash your hands." > RULES.md
+echo "read $(date +%F), sha $(bin/read-check sha RULES.md)" > report.md
+bin/read-check check report.md RULES.md
+echo "Dry them too." >> RULES.md
+bin/read-check check report.md RULES.md
 ```
 
-Python 3.8+ y git (solo para `--history`). Sin dependencias.
+```text
+OK: report cites current sha b68a6a65
+WRONG: report cites b68a6a65, current is 266fbc7e
+```
 
-## Ejemplo
+La primera comprobación sale con 0 y la segunda con 1. Necesitas Python 3.8+ y git; no hay que instalar nada más.
+
+![Terminal: read-check acepta un informe, RULES.md cambia y la misma comprobación dice WRONG](docs/demo.gif)
+
+## Úsalo con tus archivos
+
+1. Quien lee el archivo corre `bin/read-check sha RULES.md`, que imprime su sha, como `1a2b3c4d`.
+2. Escribe en el informe la fecha y ese sha: `read 2026-02-01, sha 1a2b3c4d`. La palabra `read` va en inglés.
+3. Tú lo compruebas: `bin/read-check check report.md RULES.md`, primero el informe.
+
+`check` sale con `0` si la lectura está vigente, con `3` si es antigua (solo con `--history`), con `1` si está mal o falta y con `2` si no se puede leer un archivo o la orden está mal escrita.
+
+La línea puede llevar Markdown, como ``**read** 2026-02-01, sha `1a2b3c4d` ``, y comas, dos puntos o un paréntesis de apertura entre sus partes. Si el informe no tiene esa línea pero hay una que se le parece, por ejemplo con un sha de 7 caracteres, `check` dice cuál es.
+
+Con [uv](https://docs.astral.sh/uv/) no hay que clonar nada:
 
 ```sh
-bin/read-check sha RULES.md
-bin/read-check check report.md RULES.md --history
+uv run -q --script https://raw.githubusercontent.com/mateopinto56-go/read-check/v0.4.0/bin/read-check check report.md RULES.md
 ```
-
-`RULES.md` y `report.md` son archivos tuyos (no están en este repositorio): cámbialos por el archivo que había que leer y el informe que quieres comprobar. El informe debe contener una línea como `read 2026-02-01, sha 1a2b3c4d`, con la fecha en que leíste el archivo y el valor que imprime `sha` (por ejemplo `1a2b3c4d`). `check` sale con `0` si la lectura está vigente, con `3` si es antigua, con `1` si está mal o falta y con `2` si no se puede leer un archivo o la orden está mal escrita.
 
 ## Versiones anteriores con `--history`
 
-- Con `--history` también reconoce una versión anterior guardada en git con la misma ruta.
+- Con `--history` también reconoce una versión anterior guardada en git con la misma ruta, y dice un commit que la tiene: `git diff ESE_COMMIT -- RULES.md` enseña entonces lo que el informe no vio.
 - No sigue cambios de nombre ni mira ramas sin fusionar, y necesita el historial completo: en un clon superficial (lo normal en GitHub Actions; usa `fetch-depth: 0`) una versión antigua puede salir como equivocada.
 
 ## Sobre el sha de 8 caracteres
