@@ -10,6 +10,7 @@ What changed in each release, newest first. Versions follow [Semantic Versioning
 - MISSING says what to look at: the number of a line that comes close (for example, one with a sha of 7 characters), that the two files look swapped, or how to get the sha.
 - STALE names a commit that has the version the report cites, so `git diff` can show what the report missed.
 - `check --help` and `sha --help` print the help and exit with 0.
+- After an unknown option, `check` names the only one there is. With a file missing or one too many, it shows an example.
 - `cite-lines` says how a citation looks when it finds none.
 
 ### What was wrong

@@ -22,7 +22,7 @@ class FirstTry(unittest.TestCase):
                 self.assertEqual((wrong.returncode, wrong.stdout), (1, f"WRONG: report cites deadbeef, current is {self.sha}\n"))
 
     def test_other_words_and_other_lengths_are_still_not_a_citation(self):
-        for text in ("last_read 2026-02-01, sha {}", "bread 2026-02-01, sha `{}`", "read 2026-02-01, sha {}z", "read 2026-02-01, sha {}" + "0" * 33,
+        for text in ("last_read 2026-02-01, sha {}", "bread 2026-02-01, sha `{}`", "read 2026-02-01, sha {}z", "read 2026-02-01, sha {}_old", "read 2026-02-01, sha {}" + "0" * 33,
                      "read 2026-02-01, shaft {}", "read 2026-02-01, sha256 {}", "read RULES.md 2026-02-01, sha {}"):
             with self.subTest(text=text):
                 r = self.check(text.format(self.sha) + "\n")
